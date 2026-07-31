@@ -149,6 +149,17 @@ function renderHome(el) {
       </div>
     </div>
 
+    <!-- BOOK BANNER -->
+    <div style="display:flex;align-items:center;gap:2rem;flex-wrap:wrap;background:linear-gradient(135deg,rgba(56,189,248,.07),rgba(167,139,250,.07));border:1px solid var(--border);border-radius:14px;padding:1.5rem 2rem;margin-bottom:2rem;">
+      <img src="img/book-cover.jpg" alt="Artificial Intelligence for Biology book cover" style="width:90px;border-radius:6px;box-shadow:0 4px 20px rgba(0,0,0,.4);flex-shrink:0;">
+      <div style="flex:1;min-width:200px;">
+        <p style="font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--accent);margin-bottom:.25rem;">New Book</p>
+        <h3 style="font-size:1.05rem;margin-bottom:.25rem;">Artificial Intelligence for Biology</h3>
+        <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:.75rem;"><em>How Machines Learned to Read, and Rewrite, Life</em> — by Aadil Rashid Bhat, PhD</p>
+        <a href="https://www.amazon.com/dp/B0HC7P65QM" target="_blank" style="display:inline-flex;align-items:center;gap:.4rem;padding:.5rem 1.1rem;background:var(--accent);color:#0f172a;border-radius:8px;font-weight:600;font-size:.82rem;text-decoration:none;"><i data-lucide="shopping-cart" style="width:14px;height:14px;"></i> Buy on Amazon</a>
+      </div>
+    </div>
+
     <!-- STATS BAR -->
     <div style="display:flex;justify-content:center;gap:2rem;flex-wrap:wrap;margin-bottom:2rem;padding:1rem 0;border-bottom:1px solid var(--border);">
       <div style="display:flex;align-items:center;gap:.5rem;"><span style="font-size:1.5rem;font-weight:800;color:var(--accent);">14</span><span style="font-size:.8rem;color:var(--text-muted);">Chapters</span></div>
@@ -287,7 +298,7 @@ function renderHome(el) {
     <div style="margin-top:2rem;padding:1.5rem;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;display:flex;gap:1.5rem;align-items:center;flex-wrap:wrap;">
       <div style="width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--purple));display:flex;align-items:center;justify-content:center;font-size:1.5rem;font-weight:800;color:#fff;flex-shrink:0;">AB</div>
       <div style="flex:1;min-width:200px;">
-        <h3 style="font-size:1rem;margin-bottom:.25rem;">Built by Aadil Bhat, PhD</h3>
+        <h3 style="font-size:1rem;margin-bottom:.25rem;">Built by Aadil Rashid Bhat, PhD</h3>
         <p style="font-size:.85rem;color:var(--text-muted);margin-bottom:.5rem;">Bioinformatics developer and educator. Passionate about making genomics accessible to everyone.</p>
         <div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:center;"><a href="mailto:contact@bioskillslab.dev" style="font-size:.8rem;display:flex;align-items:center;gap:.3rem;"><i data-lucide="mail" style="width:14px;height:14px;"></i> contact@bioskillslab.dev</a><a href="https://www.linkedin.com/in/aadil-bhat-phd-ba212b12a/" target="_blank" style="font-size:.8rem;display:flex;align-items:center;gap:.3rem;color:var(--accent);"><i data-lucide="linkedin" style="width:14px;height:14px;"></i> LinkedIn</a><a href="https://razorpay.me/@bioskillslab" target="_blank" style="font-size:.8rem;display:flex;align-items:center;gap:.3rem;color:var(--orange);"><i data-lucide="coffee" style="width:14px;height:14px;"></i> Support this project</a></div>
       </div>
