@@ -938,9 +938,18 @@ function updateExamAuthState(el) {
 
 async function loadCertPage(el, code) {
   const resp = await fetch('chapters/certificate.html');
-  el.innerHTML = await resp.text();
+  const html = await resp.text();
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  // Re-execute inline scripts (innerHTML does not run them)
+  tmp.querySelectorAll('script').forEach(s => {
+    const sc = document.createElement('script');
+    sc.textContent = s.textContent;
+    document.head.appendChild(sc);
+  });
+  el.innerHTML = tmp.innerHTML;
   lucide.createIcons();
-    setTimeout(() => { if (typeof loadCert === 'function') loadCert(code); }, 100);
+  setTimeout(() => { if (typeof loadCert === 'function') loadCert(code); }, 100);
 }
 
 function renderVerify(el) {
