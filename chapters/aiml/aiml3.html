@@ -29,13 +29,13 @@
       <h2>Classification — Predicting a Category</h2>
       <p>Classification is the task of assigning an input to one of a fixed set of categories. The categories are defined in advance and every prediction must be one of them.</p>
 
-      <pre><code>Gene expression profile   →  Cancer subtype (lung / breast / colon)
+      <pre><code>Gene expression profile   →  Cancer type (lung / breast / colon)
 Cell gene expression      →  Cell type (T cell / B cell / monocyte)
 DNA sequence              →  Regulatory element (yes / no)
 Patient genomic profile   →  Treatment responder (yes / no)
 Variant                   →  Pathogenic / Benign / Uncertain</code></pre>
 
-      <p>When the output has exactly two categories — tumour vs normal, pathogenic vs benign — it is called <strong>binary classification</strong>. When there are three or more categories — cancer subtype, cell type annotation with dozens of possible types — it is called <strong>multi-class classification</strong>.</p>
+      <p>When the output has exactly two categories — tumour vs normal, pathogenic vs benign — it is called <strong>binary classification</strong>. When there are three or more categories — cancer type, cell type annotation with dozens of possible types — it is called <strong>multi-class classification</strong>.</p>
       <p>The intuition behind classification is drawing a decision boundary. Imagine plotting each tumour sample in a space where each axis is a gene's expression level. Samples of the same cancer type tend to cluster together in that space. Classification draws a boundary — a line or curve or hyperplane — that separates the groups. New samples that fall on one side are classified as type A; the other side, type B.</p>
       <p>In practice you have 20,000 genes — 20,000 dimensions — not 2. The decision boundary exists in a space you cannot visualise. But the concept is identical. The algorithm is finding a mathematical surface that separates the classes in high-dimensional feature space.</p>
 
@@ -94,7 +94,7 @@ Protein interaction data  →  Functional modules (discovered by connectivity)</
             <td style="padding:.75rem;"><strong>Classification</strong></td>
             <td style="padding:.75rem;">Category</td>
             <td style="padding:.75rem;">Yes</td>
-            <td style="padding:.75rem;">Cancer subtype, cell type, pathogenic variant</td>
+            <td style="padding:.75rem;">Cancer type, cell type, pathogenic variant</td>
           </tr>
           <tr style="border-bottom:1px solid var(--border);">
             <td style="padding:.75rem;"><strong>Regression</strong></td>
@@ -148,7 +148,7 @@ UMAP (visualise the clusters)</code></pre>
 
       <div style="background:linear-gradient(135deg,rgba(56,189,248,.08),rgba(167,139,250,.08));border:1px solid var(--accent);border-radius:12px;padding:1.25rem;margin:1.5rem 0;">
         <p style="font-weight:600;margin:0;"><i data-lucide="target" style="width:16px;height:16px;display:inline;vertical-align:middle;margin-right:.5rem;"></i> Running Question</p>
-        <p style="color:var(--text-muted);font-size:.9rem;margin:.5rem 0 0;">Predicting cancer subtype from gene expression is multi-class classification. The output is one of several cancer subtypes — a category, not a number. We have labels from clinical records. The first thing we will do in Chapter 7 is run PCA on the TCGA data to see whether the subtypes are visually separable before building any classifier.</p>
+        <p style="color:var(--text-muted);font-size:.9rem;margin:.5rem 0 0;">Predicting cancer type from gene expression is multi-class classification. The output is one of several cancer types — a category, not a number. We have labels from clinical records. The first thing we will do in Chapter 7 is run PCA on the TCGA data to see whether the subtypes are visually separable before building any classifier.</p>
       </div>
 
       <div class="module-nav">

@@ -189,6 +189,11 @@ git stash
 # ... do other work ...
 git stash pop               # Restore stashed changes</code></pre>
 
+      <div class="callout tip">
+        <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Newer commands: git switch and git restore</strong>
+        <p>Since Git 2.23, <code>git switch</code> and <code>git restore</code> split up the jobs of <code>git checkout</code>. <code>git switch -c new-branch</code> creates and switches to a branch, <code>git restore file.txt</code> discards changes to a file, and <code>git restore --staged file.txt</code> unstages it. The older commands above still work and appear in many tutorials.</p>
+      </div>
+
       <h2>Practical Example: Bioinformatics Git Workflow</h2>
       <pre><code># Day 1: Start project
 mkdir rnaseq_project && cd rnaseq_project
@@ -209,7 +214,9 @@ nano scripts/02_align.sh
 conda env export > envs/environment.yml
 git add scripts/02_align.sh envs/environment.yml
 git commit -m "Add BWA alignment script and conda environment"
-git push
+# One-time setup: create an empty repository on GitHub, then link it
+git remote add origin https://github.com/username/rnaseq_project.git
+git push -u origin main
 
 # Day 5: Try a different aligner on a branch
 git checkout -b try-star
@@ -226,7 +233,7 @@ git push</code></pre>
 
   <div class="tab-content" id="quiz">
     <div class="quiz-container">
-      <h3 style="margin-bottom:1rem;">Git Quiz — 5 Free + 10 Premium</h3>
+      <h3 style="margin-bottom:1rem;">Git Quiz — 10 Questions</h3>
 
       <div class="quiz-question" data-type="terminal" data-answer="git init||git init .">
         <h4><span class="q-num">1</span> Initialize a new Git repository in the current directory</h4>

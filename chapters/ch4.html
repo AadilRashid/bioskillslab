@@ -61,13 +61,14 @@ set -euo pipefail
 
 # $1, $2, etc. are positional arguments
 # $# = number of arguments, $@ = all arguments
-SAMPLE=$1
-THREADS=${2:-4}    # Default to 4 if not provided
-
+# Check the arguments first (with set -u, reading a missing $1 would abort with "unbound variable")
 if [ $# -lt 1 ]; then
     echo "Usage: $0 &lt;sample_name&gt; [threads]" >&2
     exit 1
 fi
+
+SAMPLE=$1
+THREADS=${2:-4}    # Default to 4 if not provided
 
 echo "Aligning ${SAMPLE} with ${THREADS} threads"
 # ... rest of pipeline</code></pre>
@@ -137,8 +138,8 @@ dirname  /home/user/data/sample1.fastq          # /home/user/data</code></pre>
 
       <h2>Command Substitution</h2>
       <pre><code># Capture command output in a variable
-NUM_READS=$(grep -c "^@" data/sample.fastq)
-echo "Found ${NUM_READS} reads"
+NUM_SEQS=$(grep -c "^>" data/sequences.fasta)
+echo "Found ${NUM_SEQS} sequences"
 
 # Date-stamped output directory
 OUTDIR="results/$(date +%Y%m%d)"
@@ -276,7 +277,7 @@ echo "Done! Reports in ${OUTDIR}/"</code></pre>
 
   <div class="tab-content" id="quiz">
     <div class="quiz-container">
-      <h3 style="margin-bottom:1rem;">Shell Scripting Quiz — 5 Free + 10 Premium</h3>
+      <h3 style="margin-bottom:1rem;">Shell Scripting Quiz — 10 Questions</h3>
 
       <div class="quiz-question" data-type="terminal" data-answer="set -euo pipefail">
         <h4><span class="q-num">1</span> What line should follow <code>#!/bin/bash</code> to make your script fail safely on errors?</h4>

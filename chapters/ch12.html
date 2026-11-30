@@ -108,8 +108,13 @@ featureCounts \
 
 # -a: annotation GTF
 # -p --countReadPairs: count fragments, not individual reads (paired-end)
-# -s 2: strand-specific (2 = reverse, most common for Illumina dUTP protocol)
+# -s 2: reversely stranded (dUTP protocols). 0 = unstranded, 1 = forward-stranded
 # -T: threads</code></pre>
+
+      <div class="callout warning">
+        <strong><i data-lucide="alert-triangle" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Strandedness Is Protocol-Specific</strong>
+        <p><code>-s 2</code> is only right for reverse-stranded (dUTP) libraries. A wrong <code>-s</code> value raises no error but gives wrong counts. Check your library prep protocol, run RSeQC's <code>infer_experiment.py</code> on an alignment, or let Salmon detect it with <code>-l A</code>.</p>
+      </div>
 
       <h2>Step 5: Differential Expression with DESeq2</h2>
       <pre><code>library(DESeq2)
@@ -119,7 +124,8 @@ library(dplyr)
 raw &lt;- read.delim("results/counts/gene_counts.txt", comment.char="#")
 counts &lt;- raw[, 7:ncol(raw)]  # Columns 7+ are the sample counts
 rownames(counts) &lt;- raw$Geneid
-colnames(counts) &lt;- gsub(".*star\\.|\\.Aligned.*", "", colnames(counts))
+# e.g. results.star.ctrl1_Aligned.sortedByCoord.out.bam becomes ctrl1
+colnames(counts) &lt;- gsub("^results\\.star\\.|_Aligned\\.sortedByCoord\\.out\\.bam$", "", colnames(counts))
 
 # Sample metadata
 coldata &lt;- data.frame(
@@ -142,11 +148,23 @@ dds &lt;- DESeq(dds)
 res &lt;- results(dds, contrast=c("condition","treatment","control"), alpha=0.05)
 res &lt;- res[order(res$padj), ]
 
+# Shrink noisy log2 fold changes from low-count genes
+# (needs the apeglm package: BiocManager::install("apeglm"))
+resultsNames(dds)   # e.g. "Intercept" "condition_treatment_vs_control"
+res_shrunk &lt;- lfcShrink(dds, coef="condition_treatment_vs_control", type="apeglm")
+# type="ashr" is an alternative (needs the ashr package). Use res_shrunk for MA plots
+# and for ranking genes by fold change; significance calls still come from res
+
 # Summary
 summary(res)
 sig &lt;- subset(res, padj &lt; 0.05 &amp; abs(log2FoldChange) &gt; 1)
 cat(nrow(sig), "significant DE genes\n")
 cat(sum(sig$log2FoldChange &gt; 0), "upregulated,", sum(sig$log2FoldChange &lt; 0), "downregulated\n")</code></pre>
+
+      <div class="callout tip">
+        <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Shrinkage and Fold-Change Cutoffs</strong>
+        <p>Genes with low counts can show large but noisy log2 fold changes. <code>lfcShrink()</code> pulls such estimates toward zero, which helps MA plots and fold-change rankings. The <code>abs(log2FoldChange) &gt; 1</code> cut above is a post-hoc heuristic: it filters the results after testing. To test a threshold directly, use <code>results(dds, lfcThreshold = 1)</code>, which tests whether the true absolute log2 fold change is above 1.</p>
+      </div>
 
       <h2>Step 6: Visualization</h2>
       <pre><code>library(ggplot2)
@@ -177,7 +195,8 @@ library(org.Hs.eg.db)
 
 # Gene Ontology enrichment
 gene_list &lt;- rownames(sig)
-ego &lt;- enrichGO(gene=gene_list, OrgDb=org.Hs.eg.db,
+# universe = all tested genes. The default background (every annotated gene) can inflate enrichment
+ego &lt;- enrichGO(gene=gene_list, universe=rownames(res), OrgDb=org.Hs.eg.db,
                 keyType="ENSEMBL", ont="BP", pAdjustMethod="BH",
                 pvalueCutoff=0.05)
 dotplot(ego, showCategory=20) + ggtitle("GO Biological Process")
@@ -189,7 +208,7 @@ ekegg &lt;- enrichKEGG(gene=gene_entrez$ENTREZID, organism="hsa", pvalueCutoff=0
 dotplot(ekegg, showCategory=15)</code></pre>
 
       <h2>Alternative: Pseudo-alignment with Salmon</h2>
-      <p>Salmon skips traditional alignment entirely — it quantifies transcript abundance directly from FASTQ files. It's 10-100x faster than STAR + featureCounts.</p>
+      <p>Salmon skips traditional alignment entirely — it quantifies transcript abundance directly from FASTQ files. It's 10-100x faster than STAR + featureCounts. Salmon works best with a decoy-aware index (the transcripts plus the genome as decoy sequences, often called a "gentrome"); see "Preparing transcriptome indices" in the <a href="https://salmon.readthedocs.io/en/latest/salmon.html" target="_blank" rel="noopener">Salmon documentation</a> for how to build one.</p>
       <pre><code># Build index (once)
 salmon index -t transcripts.fa -i salmon_index
 
@@ -202,16 +221,20 @@ salmon quant -i salmon_index \
 
 # Import into R with tximeta (for DESeq2)
 library(tximeta)
-coldata$files &lt;- file.path("results/salmon", coldata$sample, "quant.sf")
-se &lt;- tximeta(coldata)
-dds &lt;- DESeqDataSet(se, design=~condition)</code></pre>
+coldata$names &lt;- rownames(coldata)   # tximeta needs "names" and "files" columns
+coldata$files &lt;- file.path("results/salmon", coldata$names, "quant.sf")
+se  &lt;- tximeta(coldata)    # transcript-level SummarizedExperiment
+gse &lt;- summarizeToGene(se) # collapse to genes (required for gene-level DE)
+dds &lt;- DESeqDataSet(gse, design=~condition)
+# tximeta recognizes standard GENCODE, Ensembl and RefSeq transcriptomes.
+# For a custom FASTA, see makeLinkedTxome() in the tximeta vignette.</code></pre>
 
     </div>
   </div>
 
   <div class="tab-content" id="quiz">
     <div class="quiz-container">
-      <h3 style="margin-bottom:1rem;">RNA-Seq Quiz — 5 Free + 10 Premium</h3>
+      <h3 style="margin-bottom:1rem;">RNA-Seq Quiz — 10 Questions</h3>
 
       <div class="quiz-question" data-type="choice" data-answer="b">
         <h4><span class="q-num">1</span> What is the correct order of an RNA-Seq pipeline?</h4>

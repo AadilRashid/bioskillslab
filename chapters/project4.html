@@ -36,7 +36,7 @@ Size:        ~6 MB compressed</code></pre>
 
       <div class="callout warning">
         <strong><i data-lucide="alert-triangle" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Requirements</strong>
-        <p>This project requires Python 3.8+ with Scanpy (Python path) or R with Seurat (R path). Both are covered below. You need ~2 GB RAM and ~500 MB disk space. Complete <a href="#" onclick="navigate('ch6');return false;">Chapter 6 (Python)</a> or <a href="#" onclick="navigate('ch7');return false;">Chapter 7 (R)</a> first.</p>
+        <p>This project requires Python 3.10 or newer (Python 3.8 is end-of-life; check the current Scanpy installation docs for the minimum) with Scanpy (Python path) or R with Seurat (R path). Both are covered below. You need ~2 GB RAM and ~500 MB disk space. Complete <a href="#" onclick="navigate('ch6');return false;">Chapter 6 (Python)</a> or <a href="#" onclick="navigate('ch7');return false;">Chapter 7 (R)</a> first.</p>
       </div>
 
       <h2>Step 0: Set Up Your Environment</h2>
@@ -47,7 +47,7 @@ conda create -n scrna python=3.10 -y
 conda activate scrna
 
 # Install Scanpy and dependencies
-pip install scanpy matplotlib seaborn pandas numpy leidenalg
+pip install scanpy matplotlib seaborn pandas numpy igraph leidenalg
 
 # Verify
 python -c "import scanpy; print(scanpy.__version__)"</code></pre>
@@ -79,6 +79,8 @@ urllib.request.urlretrieve(url, 'pbmc3k.tar.gz')
 with tarfile.open('pbmc3k.tar.gz') as tar:
     tar.extractall('.')
 
+# PBMC 3k was aligned by 10x to hg19 (GRCh37), while other chapters use GRCh38. Gene symbols are fine for
+# clustering and markers here, but do not mix genome builds when you use coordinates or combine datasets.
 # Load into AnnData object
 adata = sc.read_10x_mtx(
     'filtered_gene_bc_matrices/hg19/',
@@ -114,6 +116,11 @@ pbmc
       <h2>Step 2: Quality Control</h2>
       <p>Not all cells are good. Dead cells leak cytoplasmic RNA, leaving mostly mitochondrial transcripts. Doublets (two cells captured together) have unusually high gene counts. You need to filter these out.</p>
 
+      <div class="callout tip">
+        <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Doublet detection</strong>
+        <p>The gene-count ceiling used below is only a crude doublet filter. Dedicated tools score each cell instead: <strong>scDblFinder</strong> in R (Bioconductor, works on a SingleCellExperiment) and <strong>Scrublet</strong> in Python (Scanpy 1.10 and later wraps it as <code>sc.pp.scrublet(adata)</code>, which adds <code>doublet_score</code> and <code>predicted_doublet</code> to <code>adata.obs</code>). Run it on the raw counts before filtering, then drop the predicted doublets. Check each tool's documentation for the current call.</p>
+      </div>
+
       <h3>Python (Scanpy)</h3>
       <pre><code># Calculate QC metrics
 # Mitochondrial genes start with "MT-"
@@ -132,8 +139,8 @@ sc.pl.violin(adata,
 # - Less than 5% mitochondrial reads (dead cell filter)
 sc.pp.filter_cells(adata, min_genes=200)
 sc.pp.filter_genes(adata, min_cells=3)
-adata = adata[adata.obs.n_genes_by_counts < 2500, :]
-adata = adata[adata.obs.pct_counts_mt < 5, :]
+adata = adata[adata.obs.n_genes_by_counts < 2500, :].copy()   # .copy() turns the view into a real AnnData object
+adata = adata[adata.obs.pct_counts_mt < 5, :].copy()
 
 print(f"Cells after QC: {adata.n_obs}")
 print(f"Genes after QC: {adata.n_vars}")</code></pre>
@@ -175,7 +182,8 @@ sc.pp.log1p(adata)
 # Save raw normalized counts for later (needed for DE analysis)
 adata.raw = adata
 
-# Find highly variable genes (top 2000)
+# Find highly variable genes. These cutoffs decide how many genes are kept (the count is printed below).
+# To keep a fixed number such as 2000, pass n_top_genes=2000 instead of the cutoffs.
 sc.pp.highly_variable_genes(adata, min_mean=0.0125, max_mean=3,
                              min_disp=0.5)
 print(f"Highly variable genes: {adata.var.highly_variable.sum()}")
@@ -237,11 +245,13 @@ ElbowPlot(pbmc)
       <p>Now group similar cells together. The algorithm builds a graph where cells are connected to their nearest neighbors, then finds communities in that graph. Each community is a cluster — likely a distinct cell type.</p>
 
       <h3>Python (Scanpy)</h3>
-      <pre><code># Build neighborhood graph using top 10 PCs
+      <pre><code># Build neighborhood graph using the top 40 PCs (matches n_pcs=40 below)
 sc.pp.neighbors(adata, n_neighbors=10, n_pcs=40)
 
-# Cluster using Leiden algorithm (better than Louvain)
-sc.tl.leiden(adata, resolution=0.5)
+# Cluster using the Leiden algorithm (better than Louvain).
+# flavor="igraph" with n_iterations=2 and directed=False is the setting Scanpy recommends going forward
+# (the older leidenalg backend is still the default in some versions; check your installed version)
+sc.tl.leiden(adata, resolution=0.5, flavor="igraph", n_iterations=2, directed=False)
 print(f"Number of clusters: {adata.obs['leiden'].nunique()}")
 
 # Run UMAP for visualization
@@ -273,6 +283,11 @@ DimPlot(pbmc, reduction='umap', label=TRUE) + NoLegend()</code></pre>
       <h2>Step 6: Find Marker Genes</h2>
       <p>Each cluster should have genes that are uniquely highly expressed compared to all other clusters. These marker genes tell you what cell type each cluster is.</p>
 
+      <div class="callout warning">
+        <strong><i data-lucide="alert-triangle" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Caution: marker p-values are descriptive</strong>
+        <p>The clusters were defined from the same expression data you now test, so small p-values are partly circular. Cell-level tests (Wilcoxon here, Seurat's default test) also treat every cell as an independent replicate, but cells from one donor are not independent (pseudoreplication), which inflates significance. Use these tests to rank candidate markers, not as evidence. To compare conditions, sum counts per donor and cell type (pseudobulk) and test with DESeq2 or edgeR.</p>
+      </div>
+
       <h3>Python (Scanpy)</h3>
       <pre><code># Find marker genes for each cluster
 sc.tl.rank_genes_groups(adata, 'leiden', method='wilcoxon')
@@ -286,7 +301,9 @@ print(markers.head(20))
 sc.pl.rank_genes_groups_dotplot(adata, n_genes=5)</code></pre>
 
       <h3>R (Seurat)</h3>
-      <pre><code># Find markers for every cluster vs all others
+      <pre><code># Seurat 5 note: counts live in layers (pbmc[["RNA"]]$counts). After merging or integrating several samples,
+# run pbmc <- JoinLayers(pbmc) before FindAllMarkers/FindMarkers. This single sample has one layer, so it is not needed here.
+# Find markers for every cluster vs all others
 pbmc.markers <- FindAllMarkers(pbmc,
                                 only.pos=TRUE,
                                 min.pct=0.25,
@@ -361,7 +378,7 @@ pbmc <- RenameIdents(pbmc, new.cluster.ids)
 DimPlot(pbmc, reduction='umap', label=TRUE, pt.size=0.5) + NoLegend()</code></pre>
 
       <h2>Step 8: Differential Expression Between Cell Types</h2>
-      <pre><code"># Python: Compare CD4 T cells vs CD8 T cells
+      <pre><code># Python: Compare CD4 T cells vs CD8 T cells
 sc.tl.rank_genes_groups(adata, 'cell_type', groups=['CD4+ T cells'],
                          reference='CD8+ T cells', method='wilcoxon')
 sc.pl.rank_genes_groups(adata, groups=['CD4+ T cells'], n_genes=20)

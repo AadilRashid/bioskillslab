@@ -28,7 +28,7 @@
         <img src="/img/model_function.png" alt="A model as a function: inputs on the left, model in the middle, output on the right" style="max-width:100%;border-radius:12px;border:1px solid var(--border);">
       </div>
 
-      <pre><code>Gene expression values  →  Model  →  Cancer subtype
+      <pre><code>Gene expression values  →  Model  →  Cancer type
 DNA sequence            →  Model  →  Regulatory element (yes/no)
 Protein sequence        →  Model  →  3D structure
 Cell gene expression    →  Model  →  Cell type</code></pre>
@@ -40,8 +40,8 @@ Cell gene expression    →  Model  →  Cell type</code></pre>
       <p>Choosing the right features matters enormously. A model can only learn from what you give it. If the signal you care about is not captured in your features, no amount of model complexity will find it. This is one reason why domain knowledge — understanding which biological measurements are relevant — remains essential even in the age of AI.</p>
 
       <h2>Labels — The Answer You Are Teaching</h2>
-      <p>In supervised learning, every training example has a label: the correct answer the model is trying to learn to predict. Cancer subtype from pathology reports, tumour vs normal from surgical annotation, patient survival from clinical records, regulatory element from ChIP-seq experiments.</p>
-      <p>Labels come from you — from experiments, clinical data, or expert annotation. The quality of your labels determines the ceiling of what the model can learn. If two pathologists disagree on cancer subtype for 20% of your training samples, the model cannot reliably exceed roughly 80% accuracy, no matter how sophisticated the algorithm. Garbage labels produce garbage models.</p>
+      <p>In supervised learning, every training example has a label: the correct answer the model is trying to learn to predict. Cancer type from pathology reports, tumour vs normal from surgical annotation, patient survival from clinical records, regulatory element from ChIP-seq experiments.</p>
+      <p>Labels come from you — from experiments, clinical data, or expert annotation. The quality of your labels determines the ceiling of what the model can learn. If two pathologists disagree on cancer type for 20% of your training samples, the model cannot reliably exceed roughly 80% accuracy, no matter how sophisticated the algorithm. Garbage labels produce garbage models.</p>
 
       <h2>How Learning Actually Happens</h2>
       <p>The learning algorithm adjusts the model's parameters to make predictions that match the labels. The process is conceptually simple even though the mathematics can be complex:</p>
@@ -58,7 +58,7 @@ Cell gene expression    →  Model  →  Cell type</code></pre>
 
       <div class="callout tip">
         <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> What learning does not mean</strong>
-        <p>Learning does not mean the model understands biology. It means the model has found a mathematical function that maps your features to your labels accurately on the training data. A model that predicts cancer subtype with 94% accuracy has learned statistical associations between gene expression patterns and cancer types. It has not discovered why those associations exist. That interpretation is still entirely on you.</p>
+        <p>Learning does not mean the model understands biology. It means the model has found a mathematical function that maps your features to your labels accurately on the training data. A model that predicts cancer type with 94% accuracy has learned statistical associations between gene expression patterns and cancer types. It has not discovered why those associations exist. That interpretation is still entirely on you.</p>
       </div>
 
       <h2>Parameters vs Hyperparameters</h2>
@@ -106,7 +106,7 @@ Cell gene expression    →  Model  →  Cell type</code></pre>
 
       <h2>A Model is Not the Truth</h2>
       <p>The statistician George Box wrote: "All models are wrong, but some are useful." This is especially true in biology.</p>
-      <p>A model that predicts cancer subtype with 94% accuracy is not a biological truth. It is a useful approximation learned from a specific dataset, a specific feature set, a specific patient population, at a specific point in time. Change any of those and the accuracy may drop dramatically. A model trained on samples from one hospital and tested on samples from another often performs far worse than its original evaluation suggested — not because the biology changed, but because technical and demographic factors differed between cohorts.</p>
+      <p>A model that predicts cancer type with 94% accuracy is not a biological truth. It is a useful approximation learned from a specific dataset, a specific feature set, a specific patient population, at a specific point in time. Change any of those and the accuracy may drop dramatically. A model trained on samples from one hospital and tested on samples from another often performs far worse than its original evaluation suggested — not because the biology changed, but because technical and demographic factors differed between cohorts.</p>
       <p>Every time you see a model applied to biological data, ask: what data was it trained on? Does my data come from the same distribution? What could it have learned that is not biology — batch effects, cohort biases, technical artifacts?</p>
 
       <div class="callout warning">
@@ -121,7 +121,7 @@ Cell gene expression    →  Model  →  Cell type</code></pre>
 
       <div style="background:linear-gradient(135deg,rgba(56,189,248,.08),rgba(167,139,250,.08));border:1px solid var(--accent);border-radius:12px;padding:1.25rem;margin:1.5rem 0;">
         <p style="font-weight:600;margin:0;"><i data-lucide="target" style="width:16px;height:16px;display:inline;vertical-align:middle;margin-right:.5rem;"></i> Running Question</p>
-        <p style="color:var(--text-muted);font-size:.9rem;margin:.5rem 0 0;">Our running question — can we predict cancer subtype from gene expression — now has concrete meaning. Features: the expression values for each gene. Labels: the cancer subtype from clinical records. Parameters: numbers the model learns from thousands of patients. Test set: the samples we hold out to honestly evaluate whether it works. In Chapter 7 we start building it.</p>
+        <p style="color:var(--text-muted);font-size:.9rem;margin:.5rem 0 0;">Our running question — can we predict cancer type from gene expression — now has concrete meaning. Features: the expression values for each gene. Labels: the cancer type from clinical records. Parameters: numbers the model learns from thousands of patients. Test set: the samples we hold out to honestly evaluate whether it works. In Chapter 7 we start building it.</p>
       </div>
 
       <div class="module-nav">
@@ -181,12 +181,12 @@ Cell gene expression    →  Model  →  Cell type</code></pre>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="c">
-        <h4><span class="q-num">5</span> In a supervised task to predict cancer subtype from gene expression, what are the labels?</h4>
+        <h4><span class="q-num">5</span> In a supervised task to predict cancer type from gene expression, what are the labels?</h4>
         <button class="quiz-option" data-value="a">The gene expression values for each sample</button>
         <button class="quiz-option" data-value="b">The model's internal weights</button>
-        <button class="quiz-option" data-value="c">The known cancer subtypes assigned to each training sample from clinical records</button>
+        <button class="quiz-option" data-value="c">The known cancer types assigned to each training sample from clinical records</button>
         <button class="quiz-option" data-value="d">The hyperparameters chosen before training</button>
-        <div class="quiz-explanation" data-text="Labels are the correct answers the model is trained to predict — the cancer subtype from clinical or pathological records. The model learns the mapping from gene expression values (features) to cancer subtype (label)."></div>
+        <div class="quiz-explanation" data-text="Labels are the correct answers the model is trained to predict — the cancer type from clinical or pathological records. The model learns the mapping from gene expression values (features) to cancer type (label)."></div>
       </div>
 
       <div class="quiz-score" style="display:none;"></div>

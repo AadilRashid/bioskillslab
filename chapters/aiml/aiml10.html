@@ -192,7 +192,7 @@ plt.show()</code></pre>
 
       <h2>The Beta-VAE and Disentanglement</h2>
       <p>The beta hyperparameter in the VAE loss controls the balance between reconstruction quality and latent space regularity. Setting beta greater than 1 increases the pressure toward N(0,1), producing a more structured but less detailed latent space. This is called a Beta-VAE.</p>
-      <p>Higher beta values encourage <strong>disentanglement</strong> — a property where different dimensions of the latent space independently control different aspects of the data. In genomics, a fully disentangled VAE might have one dimension controlling overall tumour grade, another controlling tissue of origin, and another controlling immune infiltration — completely independently. Disentanglement is an active research area, and scVI (the next chapter) is partly motivated by applying these ideas to single-cell data.</p>
+      <p>Higher beta values encourage <strong>disentanglement</strong> — a property where different dimensions of the latent space independently control different aspects of the data. In genomics, a fully disentangled VAE might have one dimension controlling overall tumour grade, another controlling tissue of origin, and another controlling immune infiltration — completely independently. Disentanglement is an active research area, and scVI (the next chapter) builds on the VAE framework for single-cell data.</p>
 
       <pre><code># Try different beta values and compare
 for beta in [0.1, 1.0, 4.0, 10.0]:

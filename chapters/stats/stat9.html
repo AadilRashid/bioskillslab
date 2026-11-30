@@ -18,7 +18,7 @@
     <div class="lesson">
 
       <h2>Why Not Just Run Multiple t-tests?</h2>
-      <p>You have 4 treatment groups and want to know if any differ. You could run t-tests on every pair: A vs B, A vs C, A vs D, B vs C, B vs D, C vs D. That's 6 tests. At p < 0.05 each, your chance of at least one false positive is about 26%. With 10 groups, it's 90 pairwise tests and you're almost guaranteed false positives.</p>
+      <p>You have 4 treatment groups and want to know if any differ. You could run t-tests on every pair: A vs B, A vs C, A vs D, B vs C, B vs D, C vs D. That's 6 tests. At p < 0.05 each, your chance of at least one false positive is about 26%. With 10 groups, it's 45 pairwise tests and the chance of at least one false positive is about 90%.</p>
       <p>ANOVA solves this by asking one question first: <strong>is there any difference among the groups?</strong> Only if the answer is yes do you dig into which specific groups differ.</p>
 
       <h2>How ANOVA Works</h2>
@@ -35,10 +35,10 @@ F = between-group variance / within-group variance</code></pre>
 model <- aov(expression ~ treatment, data = df)
 summary(model)
 
-#              Df Sum Sq Mean Sq F value  Pr(>F)
-# treatment     3   1250   416.7   8.33  0.0012 **
-# Residuals    16    800    50.0</code></pre>
-      <p>p = 0.0012 tells you at least one group differs. But which one? ANOVA doesn't tell you that. You need post-hoc tests.</p>
+#              Df Sum Sq Mean Sq F value   Pr(>F)
+# treatment     3  468.4   156.1   12.49 0.000184 ***
+# Residuals    16  200.0    12.5</code></pre>
+      <p>p = 0.00018 tells you at least one group differs. But which one? ANOVA doesn't tell you that. You need post-hoc tests.</p>
 
       <h2>Post-hoc Tests: Which Groups Differ?</h2>
 
@@ -47,13 +47,13 @@ summary(model)
       <pre><code>TukeyHSD(model)
 
 #                    diff    lwr    upr    p adj
-# B-A               8.5     2.1   14.9    0.007
-# C-A               2.0    -4.4    8.4    0.820
-# D-A              12.0     5.6   18.4    0.001
-# C-B              -6.5   -12.9   -0.1    0.045
-# D-B               3.5    -2.9    9.9    0.450
-# D-C              10.0     3.6   16.4    0.002</code></pre>
-      <p>Now you can see: A differs from B and D. C differs from D. B and D are similar. C and A are similar.</p>
+# B-A               8.5     2.1   14.9   0.0077
+# C-A               2.0    -4.4    8.4   0.8078
+# D-A              12.0     5.6   18.4   0.0003
+# C-B              -6.5   -12.9   -0.1   0.0458
+# D-B               3.5    -2.9    9.9   0.4246
+# D-C              10.0     3.6   16.4   0.0020</code></pre>
+      <p>Now you can see: A differs from B and D. C differs from D and, just barely (p = 0.046), from B. B and D are similar. A and C are similar.</p>
 
       <h3>Other post-hoc options</h3>
       <pre><code>Tukey's HSD:     All pairwise comparisons, balanced designs

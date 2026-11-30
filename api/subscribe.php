@@ -46,7 +46,7 @@ function sendMail($to, $subject, $body) {
   $host     = 'smtp.hostinger.com';
   $port     = 465;
   $username = 'contact@bioskillslab.dev';
-  $password = 'SMTP_PASSWORD_HERE';
+  $password = defined('SMTP_PASSWORD') ? SMTP_PASSWORD : 'SMTP_PASSWORD_HERE';
   $from     = 'contact@bioskillslab.dev';
   $fromName = 'BioSkills Lab';
 

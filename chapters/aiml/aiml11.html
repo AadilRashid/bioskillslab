@@ -25,12 +25,12 @@
 
       <h2>Why Standard Methods Fail on Single-Cell Data</h2>
       <p>Single-cell RNA-seq data has three properties that make it different from bulk data and that break standard assumptions.</p>
-      <p><strong>Sparsity.</strong> Most genes are not detected in most cells. A typical single-cell dataset might be 90-95% zeros. A cell that actually expresses a gene may show zero counts simply because not enough RNA molecules were captured in the sequencing library. This is called dropout. Standard normalisation and log transformation handle this poorly — the zeros are not biologically meaningful absences, they are technical noise.</p>
-      <p><strong>Count data with overdispersion.</strong> Single-cell counts follow a negative binomial distribution, not a Gaussian. The variance is much larger than the mean (overdispersion), and this varies between genes and between cells. Models that assume Gaussian noise will misfit the data.</p>
+      <p><strong>Sparsity.</strong> Most genes are not detected in most cells. A typical single-cell dataset might be 90-95% zeros. Some zeros are real biological absence, and some are sampling zeros: a lowly expressed gene simply was not captured in that cell. Older work treated most zeros as technical "dropout" that needed a dedicated zero-inflation model. For droplet-based UMI data that view is outdated. Svensson (<em>Nature Biotechnology</em> 38:147–150, 2020) analysed technical-control data from droplet-based experiments and found that the number of zeros is consistent with count statistics, so an excess of zeros in biological data is more likely biological variation than a technical failure. That analysis covered droplet-based data, so it does not settle the question for every protocol. Either way, sparse and overdispersed counts do not fit the Gaussian noise assumed by methods such as mean squared error, which is why scVI models the counts directly.</p>
+      <p><strong>Count data with overdispersion.</strong> Single-cell counts are usually modelled with a negative binomial distribution, not a Gaussian. The variance is much larger than the mean (overdispersion), and this varies between genes and between cells. Models that assume Gaussian noise will misfit the data.</p>
       <p><strong>Batch effects at scale.</strong> Single-cell experiments are enormously sensitive to technical variation. Samples processed on different days, in different labs, with different chemistries, or at different sequencing depths show systematic differences that can be larger than the biological signal. In a multi-sample study, batch effects are almost always present and must be corrected before any biological interpretation.</p>
 
       <h2>The scVI Model</h2>
-      <p>scVI (Lopez et al., 2018) addresses all three challenges simultaneously. It is a VAE specifically designed for single-cell count data. Instead of using mean squared error as the reconstruction loss — which assumes Gaussian noise — scVI uses a negative binomial likelihood that matches the actual statistical distribution of single-cell counts.</p>
+      <p>scVI (Lopez et al., 2018) addresses all three challenges simultaneously. It is a VAE specifically designed for single-cell count data. Instead of using mean squared error as the reconstruction loss — which assumes Gaussian noise — scVI uses a count likelihood. In scvi-tools the default is a zero-inflated negative binomial (<code>gene_likelihood='zinb'</code>, as of the November 2026 documentation); a plain negative binomial (<code>'nb'</code>) is also available and is worth comparing on droplet UMI data, given Svensson's result above. Check the current scvi-tools documentation, because defaults can change between versions.</p>
       <p>The model architecture:</p>
 
       <pre><code>Input: raw count matrix (cells x genes)
@@ -41,7 +41,8 @@ Latent space z: continuous low-dimensional representation
        ↓
 Decoder: conditioned on z AND batch label
        ↓
-Reconstruction: negative binomial parameters (mean, dispersion)
+Reconstruction: count-likelihood parameters
+                (default ZINB: mean, dispersion, zero-inflation probability)
 
 Training objective:
   Maximise evidence lower bound (ELBO)
@@ -55,7 +56,7 @@ pip install scanpy anndata
 
 # Verify installation
 import scvi
-print(scvi.__version__)  # should be 1.x in 2026</code></pre>
+print(scvi.__version__)  # compare with the current scvi-tools documentation</code></pre>
 
       <h2>Loading and Preparing PBMC Data</h2>
       <p>We use the same PBMC 3k dataset from Project 4, but now through the lens of deep learning.</p>
@@ -90,7 +91,7 @@ adata.layers['counts'] = adata.X.copy()  # store raw counts</code></pre>
 
       <div class="callout warning">
         <strong><i data-lucide="alert-triangle" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Raw counts only</strong>
-        <p>scVI requires raw integer counts as input. Do not normalise or log-transform the data before passing it to scVI. The model's negative binomial likelihood is designed to work with raw counts and will produce wrong results if given normalised data. This is the opposite of what you do for PCA or logistic regression.</p>
+        <p>scVI requires raw integer counts as input. Do not normalise or log-transform the data before passing it to scVI. The model's count likelihood is designed to work with raw counts and will produce wrong results if given normalised data. This is the opposite of what you do for PCA or logistic regression.</p>
       </div>
 
       <h2>Setting Up and Training scVI</h2>
@@ -178,11 +179,10 @@ sc.pl.umap(adata_pca, color=markers, ncols=3, title='PCA')</code></pre>
       <p>The scenario where scVI genuinely outperforms PCA is when batch effects are present. With multiple samples from different donors or different sequencing runs, PCA will show samples clustering by batch while scVI will show them mixing by cell type. This is the real value of scVI.</p>
 
       <h2>Batch Correction with scVI</h2>
-      <pre><code># Simulating multi-batch data for demonstration
-# In practice, batch_key points to a column in adata.obs
-
-# Suppose we have data from two donors
-adata.obs['donor'] = ['donor1' if i < 1300 else 'donor2'
+      <pre><code># ARTIFICIAL demonstration of the API only. PBMC 3k is a single donor, so
+# the labels below are assigned by cell index and mean nothing biologically.
+# In practice, batch_key points to a real column in adata.obs.
+adata.obs['donor'] = ['donor1' if i &lt; 1300 else 'donor2'
                        for i in range(adata.n_obs)]
 
 # Retrain with batch correction
@@ -194,11 +194,13 @@ model_batch.train(max_epochs=200, early_stopping=True)
 # Extract batch-corrected latent space
 adata.obsm['X_scVI_batch'] = model_batch.get_latent_representation()
 
-# The latent space should now mix donors by cell type, not separate them
+# With real batches, donors should mix within each cell type. Here the donor
+# labels are arbitrary, so this plot cannot show real batch correction.
 sc.pp.neighbors(adata, use_rep='X_scVI_batch')
 sc.tl.umap(adata)
 sc.pl.umap(adata, color=['donor', 'leiden_scvi'],
-           title=['Donor (should mix)', 'Cell type (should separate)'])</code></pre>
+           title=['Artificial donor labels (no real batch effect)', 'Leiden clusters'])</code></pre>
+      <p>Because the donor labels are artificial, this panel is trivially mixed and proves nothing about batch correction. To see scVI correct a real batch effect, use a dataset with genuine batches, such as several donors, protocols or sequencing runs, and compare against the PCA pipeline.</p>
 
       <h2>Beyond PBMC: What scVI Enables</h2>
       <p>scVI is not just a batch correction tool. The scvi-tools ecosystem has grown into a comprehensive framework for single-cell analysis with several extensions:</p>
@@ -238,12 +240,12 @@ sc.pl.umap(adata, color=['donor', 'leiden_scvi'],
       <h3 style="margin-bottom:1rem;">Quiz — Chapter 11</h3>
 
       <div class="quiz-question" data-type="choice" data-answer="c">
-        <h4><span class="q-num">1</span> Why does scVI use a negative binomial likelihood instead of mean squared error?</h4>
+        <h4><span class="q-num">1</span> Why does scVI use a count likelihood (negative binomial or zero-inflated negative binomial) instead of mean squared error?</h4>
         <button class="quiz-option" data-value="a">It is computationally faster</button>
         <button class="quiz-option" data-value="b">It handles missing values better</button>
-        <button class="quiz-option" data-value="c">Single-cell count data follows a negative binomial distribution with overdispersion, which MSE does not model correctly</button>
+        <button class="quiz-option" data-value="c">Single-cell count data are overdispersed counts, which a negative binomial family models and MSE (which assumes Gaussian noise) does not</button>
         <button class="quiz-option" data-value="d">It produces smaller latent spaces</button>
-        <div class="quiz-explanation" data-text="Single-cell counts are overdispersed count data — the variance is much larger than the mean, and the data is extremely sparse. Negative binomial distributions model this correctly. MSE assumes Gaussian noise and fits the data poorly."></div>
+        <div class="quiz-explanation" data-text="Single-cell counts are overdispersed count data — the variance is much larger than the mean, and the data is extremely sparse. Negative binomial distributions model overdispersed counts. The scvi-tools default adds zero inflation (ZINB), although Svensson (Nature Biotechnology, 2020) argued that droplet UMI data are not zero-inflated. MSE assumes Gaussian noise and fits count data poorly."></div>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="b">
@@ -261,7 +263,7 @@ sc.pl.umap(adata, color=['donor', 'leiden_scvi'],
         <button class="quiz-option" data-value="b">Log-normalised counts (log1p of TPM)</button>
         <button class="quiz-option" data-value="c">Z-score standardised expression values</button>
         <button class="quiz-option" data-value="d">PCA components from the standard Scanpy pipeline</button>
-        <div class="quiz-explanation" data-text="scVI requires raw counts. Its negative binomial likelihood is designed for integers. Normalised or log-transformed data violates the model's statistical assumptions and produces incorrect results."></div>
+        <div class="quiz-explanation" data-text="scVI requires raw counts. Its count likelihood (zero-inflated negative binomial by default) is designed for integer counts. Normalised or log-transformed data violates the model's statistical assumptions and produces incorrect results."></div>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="d">
@@ -276,10 +278,10 @@ sc.pl.umap(adata, color=['donor', 'leiden_scvi'],
       <div class="quiz-question" data-type="choice" data-answer="b">
         <h4><span class="q-num">5</span> What is the relationship between scVI and the VAE from Chapter 10?</h4>
         <button class="quiz-option" data-value="a">They are completely different model architectures</button>
-        <button class="quiz-option" data-value="b">scVI is a VAE specifically adapted for single-cell count data, using a negative binomial likelihood and batch conditioning instead of MSE</button>
+        <button class="quiz-option" data-value="b">scVI is a VAE specifically adapted for single-cell count data, using a count likelihood (zero-inflated negative binomial by default) and batch conditioning instead of MSE</button>
         <button class="quiz-option" data-value="c">scVI uses a standard autoencoder without the probabilistic latent space</button>
         <button class="quiz-option" data-value="d">scVI replaces the VAE's encoder with a transformer</button>
-        <div class="quiz-explanation" data-text="scVI is built on the VAE framework from Chapter 10. The key adaptations are: (1) negative binomial likelihood instead of MSE for count data, (2) batch conditioning in the decoder for batch correction, and (3) library size normalisation within the model. The encoder-latent-decoder structure is identical in principle."></div>
+        <div class="quiz-explanation" data-text="scVI is built on the VAE framework from Chapter 10. The key adaptations are: (1) a count likelihood (zero-inflated negative binomial by default in scvi-tools) instead of MSE for count data, (2) batch conditioning in the decoder for batch correction, and (3) library size normalisation within the model. The encoder-latent-decoder structure is identical in principle."></div>
       </div>
 
       <div class="quiz-score" style="display:none;"></div>

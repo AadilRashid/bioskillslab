@@ -19,7 +19,7 @@
 
       <h2>The Problem</h2>
       <p>You test one gene at p < 0.05. There's a 5% chance of a false positive. Acceptable.</p>
-      <p>You test 20,000 genes at p < 0.05. You expect 1,000 false positives. Not acceptable.</p>
+      <p>You test 20,000 genes at p < 0.05. If none of them is truly different, you expect 1,000 false positives. Not acceptable.</p>
       <p>This is the multiple testing problem. Every time you run another test, you roll the dice again. Run enough tests and you're guaranteed to find "significant" results even when nothing is going on.</p>
 
       <h3>It's everywhere in genomics</h3>
@@ -28,7 +28,7 @@ GWAS:           ~1,000,000 SNPs tested
 Single-cell:    ~20,000 genes × dozens of clusters
 ChIP-Seq:       ~100,000 peaks tested
 Metagenomics:   ~10,000 species tested</code></pre>
-      <p>If you don't correct for multiple testing, your results are mostly noise.</p>
+      <p>If you don't correct for multiple testing, a large share of your "hits" can be noise.</p>
 
       <h2>Solution 1: Bonferroni Correction</h2>
       <p>The simplest fix. Divide your significance threshold by the number of tests.</p>
@@ -41,10 +41,10 @@ Bonferroni threshold: α/m = 0.05/20,000 = 2.5 × 10⁻⁶</code></pre>
       <p>It's too conservative. By guarding so aggressively against false positives, you miss a lot of real effects. With 20,000 tests, Bonferroni demands extremely small p-values. Many truly differentially expressed genes won't make the cut.</p>
 
       <h2>Solution 2: False Discovery Rate (FDR)</h2>
-      <p>Instead of controlling the chance of ANY false positive, FDR controls the PROPORTION of false positives among your significant results.</p>
+      <p>Instead of controlling the chance of ANY false positive, FDR controls the expected PROPORTION of false positives among your significant results.</p>
       <pre><code>Bonferroni (FWER): "I want less than 5% chance of even ONE false positive"
-FDR:               "I accept that up to 5% of my significant results might be false"</code></pre>
-      <p>FDR is much less conservative. If you call 500 genes significant at FDR < 0.05, you expect about 25 of them (5%) to be false positives. The other 475 are real. That's a much better deal than Bonferroni, which might only find 50 genes total.</p>
+FDR:               "I accept that, on average, up to 5% of my significant results are false"</code></pre>
+      <p>FDR is much less conservative. If you call 500 genes significant at FDR < 0.05, you would expect roughly 25 of them (5%) to be false positives, and so roughly 475 to be real. FDR is an expected proportion, not a guarantee about one particular list: in any single analysis the actual number of false positives can be higher or lower. That's a much better deal than Bonferroni, which might only find 50 genes total.</p>
 
       <h2>Benjamini-Hochberg Procedure</h2>
       <p>The standard method for FDR correction. This is what DESeq2, edgeR, and most genomics tools use.</p>
@@ -52,7 +52,7 @@ FDR:               "I accept that up to 5% of my significant results might be fa
 1. Rank all p-values from smallest to largest
 2. For each p-value, calculate: adjusted_p = p × (total_tests / rank)
 3. Ensure adjusted p-values are monotonically increasing
-4. Call significant if adjusted_p < 0.05
+4. Call significant if adjusted_p ≤ 0.05 (BH rejects when p ≤ rank/total_tests × 0.05, so exactly 0.05 counts)
 
 Example with 5 genes:
 Gene    p-value   Rank   Adjusted p    Significant?
@@ -76,7 +76,7 @@ p.adjust(p_values, method = "BH")
       <pre><code>Situation                          Method
 ─────────                          ──────
 Testing 3-10 things (ANOVA post-hoc)  Bonferroni or Tukey
-Testing 100s-1000s (DE, GWAS)         Benjamini-Hochberg (FDR)
+Testing 100s-100,000s (DE, peaks)     Benjamini-Hochberg (FDR)
 Testing millions (GWAS)               Bonferroni at 5×10⁻⁸
 Exploratory analysis                  FDR < 0.10 is acceptable
 Confirmatory / clinical               FDR < 0.01 or Bonferroni</code></pre>
@@ -93,7 +93,7 @@ Confirmatory / clinical               FDR < 0.01 or Bonferroni</code></pre>
 
       <div class="callout tip">
         <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> The one rule</strong>
-        <p>In genomics, never use raw p-values for calling significant results. Always use adjusted p-values (padj, q-value, FDR). If a paper reports raw p-values on a genome-wide analysis, be very skeptical.</p>
+        <p>When you run many simultaneous tests, use adjusted p-values (padj, q-value, FDR), or a pre-specified multiple-testing-aware threshold such as 5 × 10⁻⁸ in GWAS, instead of raw p-values. If a paper calls genome-wide hits from raw p-values alone, be very skeptical.</p>
       </div>
 
     </div>
@@ -109,7 +109,7 @@ Confirmatory / clinical               FDR < 0.01 or Bonferroni</code></pre>
         <button class="quiz-option" data-value="b">500</button>
         <button class="quiz-option" data-value="c">5,000</button>
         <button class="quiz-option" data-value="d">0</button>
-        <div class="quiz-explanation" data-text="5% of 10,000 = 500 expected false positives. This is why multiple testing correction is mandatory in genomics."></div>
+        <div class="quiz-explanation" data-text="5% of 10,000 = 500 expected false positives. This is why multiple testing correction (or a multiple-testing-aware threshold) is needed when you run thousands of tests."></div>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="c">

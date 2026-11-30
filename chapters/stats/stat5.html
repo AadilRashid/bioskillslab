@@ -74,7 +74,7 @@ Your decision:
         <li><strong>Type I error (false positive):</strong> You claim an effect exists when it doesn't. Controlled by your significance threshold (α, usually 0.05).</li>
         <li><strong>Type II error (false negative):</strong> You miss a real effect. Related to statistical power (Chapter 14).</li>
       </ul>
-      <p>In genomics, Type I errors are especially dangerous because you're testing thousands of genes simultaneously. Testing 20,000 genes at α = 0.05 gives you 1,000 expected false positives. This is why multiple testing correction exists (Chapter 7).</p>
+      <p>In genomics, Type I errors are especially dangerous because you're testing thousands of genes simultaneously. If none of 20,000 genes were truly different, testing them at α = 0.05 would still give you 1,000 expected false positives. This is why multiple testing correction exists (Chapter 7).</p>
 
       <h2>P-Values in Bioinformatics</h2>
 
@@ -83,7 +83,7 @@ Your decision:
 # pvalue  — raw p-value from the Wald test
 # padj   — adjusted p-value (Benjamini-Hochberg FDR)
 
-# ALWAYS use padj, never pvalue
+# For many simultaneous tests, filter on padj rather than the raw pvalue
 sig <- subset(res, padj < 0.05 & abs(log2FoldChange) > 1)</code></pre>
 
       <h3>BLAST E-values</h3>
@@ -99,7 +99,7 @@ sig <- subset(res, padj < 0.05 & abs(log2FoldChange) > 1)</code></pre>
         <li>It does NOT tell you the probability that the effect is real</li>
         <li>Always report effect size alongside p-values</li>
         <li>The 0.05 threshold is a convention, not a law of nature</li>
-        <li>In genomics, always use adjusted p-values (FDR) because you're testing thousands of things</li>
+        <li>When you test thousands of things at once, use adjusted p-values (FDR), or a pre-specified multiple-testing-aware threshold such as 5 × 10⁻⁸ in GWAS</li>
       </ul>
 
     </div>
@@ -133,7 +133,7 @@ sig <- subset(res, padj < 0.05 & abs(log2FoldChange) > 1)</code></pre>
         <button class="quiz-option" data-value="b">20</button>
         <button class="quiz-option" data-value="c">100</button>
         <button class="quiz-option" data-value="d">1,000</button>
-        <div class="quiz-explanation" data-text="5% of 20,000 = 1,000. This is why raw p-values are useless in genomics. You need FDR correction (padj in DESeq2)."></div>
+        <div class="quiz-explanation" data-text="5% of 20,000 = 1,000. This is why raw p-values should not be used to call hits across thousands of genes. You need multiple-testing correction such as FDR (padj in DESeq2)."></div>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="a">
@@ -142,7 +142,7 @@ sig <- subset(res, padj < 0.05 & abs(log2FoldChange) > 1)</code></pre>
         <button class="quiz-option" data-value="b">pvalue (raw p-value)</button>
         <button class="quiz-option" data-value="c">log2FoldChange</button>
         <button class="quiz-option" data-value="d">baseMean</button>
-        <div class="quiz-explanation" data-text="padj is the Benjamini-Hochberg adjusted p-value that controls the false discovery rate. Using raw pvalue on 20,000 genes gives you hundreds of false positives."></div>
+        <div class="quiz-explanation" data-text="padj is the Benjamini-Hochberg adjusted p-value that controls the false discovery rate. Calling hits from the raw pvalue across 20,000 genes can give you hundreds of false positives."></div>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="c">

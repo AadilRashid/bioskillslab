@@ -24,13 +24,13 @@
 
       <h2>Failure Mode 1: Sample Size is Too Small</h2>
       <p>Deep learning models have millions of parameters. A model with 1 million parameters trained on 100 samples has 10,000 parameters per sample. It will memorise the training data completely — including every noise pattern, every outlier, every technical artifact. The training accuracy will look excellent. The model has learned nothing generalisable.</p>
-      <p>As a rough heuristic, you need at least 10 to 100 samples per parameter you are trying to learn. This means:</p>
+      <p>A classic rule of thumb for regression models is "events per variable" (EPV): about 10 events (the rarer outcome class in logistic regression) for every candidate predictor you give the model. EPV applies to the coefficients of regression models. It is only a rough guide (newer work shows the sample size you need depends on the setting), and it does not carry over to neural networks. In practice:</p>
       <ul>
-        <li>Logistic regression on 50 features: you need at least 500 samples</li>
-        <li>A small neural network with 10,000 parameters: you need at least 100,000 samples</li>
-        <li>A large transformer with 100 million parameters: you need tens of millions of samples</li>
+        <li>Logistic regression on 50 candidate features: EPV suggests roughly 500 cases in the rarer class. With fewer samples, use fewer features or a penalised model (lasso, ridge).</li>
+        <li>Neural networks are usually over-parameterised, with more parameters than samples, so there is no "samples per parameter" rule. They are kept honest by regularisation (weight decay, dropout), early stopping, and validation on held-out patients. Without these controls they memorise the training set.</li>
+        <li>Large pretrained models: the pretraining corpus is big (tens of millions of cells for the single-cell models in Chapter 12), but fine-tuning on a small labelled set still needs the same controls and an honest held-out test.</li>
       </ul>
-      <p>Most clinical genomics datasets have 50 to 500 patients. This is enough for logistic regression, random forests, and shallow models. It is not enough for deep learning unless you use transfer learning from a pretrained foundation model.</p>
+      <p>Most clinical genomics datasets have 50 to 500 patients. This is enough for logistic regression, random forests, and shallow models. It is rarely enough to train a deep network from scratch, so start with simple models, or use transfer learning from a pretrained foundation model and validate carefully.</p>
 
       <div class="callout tip">
         <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> When n is small, always try the simplest model first</strong>
@@ -39,7 +39,7 @@
 
       <h2>Failure Mode 2: PCA Outperforms Deep Learning</h2>
       <p>This is the finding that surprises most beginners: on many biological tasks, PCA followed by logistic regression outperforms or matches deep learning models that took 100x more compute to train.</p>
-      <p>A 2023 evaluation of single-cell foundation models found that on many cell type annotation benchmarks, a simple nearest-neighbour classifier on PCA components performed comparably to Geneformer and scGPT models with billions of pretraining examples. More recent work in 2024 and 2025 has replicated this finding across multiple tasks.</p>
+      <p>A 2023 evaluation of single-cell foundation models found that on many cell type annotation benchmarks, a simple nearest-neighbour classifier on PCA components performed comparably to Geneformer and scGPT, which were pretrained on tens of millions of cells (about 30 million for the original Geneformer, over 33 million for scGPT; Chapter 12 gives details). More recent work in 2024 and 2025 has replicated this finding across multiple tasks.</p>
       <p>Why? Because PCA captures the dominant axes of biological variation in the data. If those axes align with the label of interest — and for cell type annotation they often do — a linear classifier on those components works very well. The complexity of a transformer adds noise as often as it adds signal when the underlying structure is linear.</p>
       <p>This does not mean foundation models are useless. They shine on tasks where the signal is genuinely complex and non-linear — long-range regulatory interactions in DNA, protein structure from sequence, multi-modal data integration. But for straightforward classification tasks on tabular genomics data, always establish a PCA baseline before claiming your deep learning model is superior.</p>
 
@@ -111,7 +111,7 @@ Right:  Split 200 patients into train/test patients
       <p>Metric selection (Chapter 4) is part of this failure mode, but it goes deeper. You must be explicit about what biological question you are answering, then choose evaluation criteria that actually measure whether you answered it.</p>
 
       <h2>Failure Mode 7: The Baseline Was Not Run</h2>
-      <p>A paper reports that their new deep learning model achieves AUC = 0.87 on cancer subtype prediction. Impressive. But they never compared it to logistic regression on PCA components, which achieves AUC = 0.85 with 100x less compute and a model you can actually interpret.</p>
+      <p>A paper reports that their new deep learning model achieves AUC = 0.87 on cancer type prediction. Impressive. But they never compared it to logistic regression on PCA components, which achieves AUC = 0.85 with 100x less compute and a model you can actually interpret.</p>
       <p>The minimum baseline for any AI paper in biology should include:</p>
       <ul>
         <li>Random classifier (predict most common class always)</li>
@@ -172,7 +172,7 @@ Right:  Split 200 patients into train/test patients
 
       <div style="background:linear-gradient(135deg,rgba(56,189,248,.08),rgba(167,139,250,.08));border:1px solid var(--accent);border-radius:12px;padding:1.25rem;margin:1.5rem 0;">
         <p style="font-weight:600;margin:0;"><i data-lucide="target" style="width:16px;height:16px;display:inline;vertical-align:middle;margin-right:.5rem;"></i> Running Question</p>
-        <p style="color:var(--text-muted);font-size:.9rem;margin:.5rem 0 0;">In Chapter 7 we start building the cancer subtype classifier. We will run PCA first, check for batch effects, establish logistic regression and random forest baselines, and only then consider neural networks. The capstone asks the final question: did any of this complexity actually help?</p>
+        <p style="color:var(--text-muted);font-size:.9rem;margin:.5rem 0 0;">In Chapter 7 we start building the cancer type classifier. We will run PCA first, check for batch effects, establish logistic regression and random forest baselines, and only then consider neural networks. The capstone asks the final question: did any of this complexity actually help?</p>
       </div>
 
       <div class="module-nav">
@@ -214,7 +214,7 @@ Right:  Split 200 patients into train/test patients
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="d">
-        <h4><span class="q-num">3</span> In a PCA plot of your training data, samples cluster by sequencing batch rather than by cancer subtype. What should you do?</h4>
+        <h4><span class="q-num">3</span> In a PCA plot of your training data, samples cluster by sequencing batch rather than by cancer type. What should you do?</h4>
         <button class="quiz-option" data-value="a">Proceed with model training — batch effects are not a concern</button>
         <button class="quiz-option" data-value="b">Remove the batch variable from the metadata</button>
         <button class="quiz-option" data-value="c">Use a more complex model that can learn past the batch effect</button>

@@ -19,7 +19,7 @@
 
       <h2>The Problem with Point Estimates</h2>
       <p>You measure the average expression of BRCA1 across 5 tumor samples and get 847 counts. Is the true average 847? Almost certainly not. It could be 750 or 950 or anything in between. A single number (point estimate) tells you nothing about how precise that estimate is.</p>
-      <p>A confidence interval fixes this. Instead of saying "the mean is 847," you say "the mean is somewhere between 720 and 974." That range tells you how much uncertainty you're dealing with.</p>
+      <p>A confidence interval fixes this. Instead of saying "the mean is 847," you say "the mean is somewhere between 698 and 996." That range tells you how much uncertainty you're dealing with.</p>
 
       <h2>Standard Deviation vs Standard Error</h2>
       <p>These two get confused constantly. They measure completely different things.</p>
@@ -47,24 +47,33 @@ SD = 3g, n = 100 mice: SE = 3/√100 = 0.30g</code></pre>
       <p>What it actually means: if you repeated this experiment 100 times and calculated a CI each time, about 95 of those intervals would contain the true value. It's a statement about the <strong>procedure</strong>, not about any single interval.</p>
 
       <h3>For a mean (approximately):</h3>
-      <pre><code>95% CI ≈ sample mean ± 2 × SE
+      <pre><code>95% CI = sample mean ± t × SE
+
+t depends on n (qt(0.975, df = n - 1) in R):
+  n = 3: 4.303    n = 5: 2.776    n = 12: 2.201    n = 50: 2.010
+  For large n it approaches 1.96, which is where "± 2 × SE" comes from.
 
 Example:
   Mean expression = 847
   SD = 120, n = 5
   SE = 120/√5 = 53.7
-  95% CI ≈ 847 ± 107 = [740, 954]</code></pre>
+  t(0.975, df = 4) = 2.776
+  95% CI = 847 ± 2.776 × 53.7 = 847 ± 149 = [698, 996]</code></pre>
 
-      <p>That range is wide because n=5 is small. With n=50:</p>
+      <p>That range is wide because n=5 is small (and the t multiplier of 2.776 is well above 2). With n=50:</p>
       <pre><code>  SE = 120/√50 = 17.0
-  95% CI ≈ 847 ± 34 = [813, 881]</code></pre>
-      <p>Ten times more samples, three times narrower interval. That's the power of replication.</p>
+  t(0.975, df = 49) = 2.010
+  95% CI = 847 ± 2.010 × 17.0 = 847 ± 34 = [813, 881]</code></pre>
+      <p>Ten times more samples, an interval about 4.4 times narrower: a factor of √10 ≈ 3.2 from the smaller SE, and the rest from the smaller t multiplier. That's the power of replication.</p>
 
       <h2>CIs are More Useful Than P-Values</h2>
       <p>A p-value tells you "significant or not." Binary. A confidence interval tells you the range of plausible values for the effect. Much more informative.</p>
-      <pre><code>Study A: log2FC = 2.1, p = 0.03, 95% CI = [0.2, 4.0]
-Study B: log2FC = 2.1, p = 0.03, 95% CI = [1.8, 2.4]</code></pre>
-      <p>Same fold change, same p-value. But Study A's CI is enormous (the true effect could be anywhere from tiny to huge). Study B's CI is tight (the effect is precisely estimated around 2). The CI tells you which result to trust.</p>
+      <pre><code>Study A: log2FC = 2.1, SE = 0.97, z = 2.2,  p = 0.03,    95% CI = [0.2, 4.0]
+Study B: log2FC = 2.1, SE = 0.15, z = 14.0, p ≈ 1.6e-44, 95% CI = [1.8, 2.4]
+
+(95% CI = estimate ± 1.96 × SE;  z = estimate / SE)</code></pre>
+      <p>Same fold change, very different precision. Study A's CI is enormous (the true effect could be anywhere from tiny to huge). Study B's CI is tight (the effect is precisely estimated around 2). The CI tells you how precisely each study pinned the effect down, which the p-value alone does not.</p>
+      <p>Note that the CI and the p-value are two views of the same estimate and standard error. For the usual Wald-type interval and test, the same estimate with a much narrower CI always comes with a much smaller p-value, so a table cannot honestly list the same fold change, the same p-value and different CIs.</p>
 
       <h2>CIs in Bioinformatics</h2>
 
@@ -95,7 +104,7 @@ res$CI_upper <- res$log2FoldChange + 1.96 * res$lfcSE
 
       <div class="callout tip">
         <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Rule of thumb</strong>
-        <p>To halve the width of a confidence interval, you need 4 times the sample size. Going from n=3 to n=12 cuts the CI width in half. This is why the jump from 2 to 3 replicates matters so much, but going from 10 to 11 barely helps.</p>
+        <p>To halve the width of a confidence interval, you need about 4 times the sample size (the SE shrinks with √n). With very small samples the t multiplier shrinks as well, so the gain is larger: going from n=3 to n=12 makes the CI about 3.9 times narrower, because width scales with t/√n (4.303/√3 = 2.48 versus 2.201/√12 = 0.64). This is why the jump from 2 to 3 replicates matters so much (about 3.6 times narrower), but going from 10 to 11 barely helps (about 6% narrower).</p>
       </div>
 
     </div>
@@ -138,16 +147,16 @@ res$CI_upper <- res$log2FoldChange + 1.96 * res$lfcSE
         <button class="quiz-option" data-value="b">Double the sample size</button>
         <button class="quiz-option" data-value="c">Use a 90% CI instead of 95%</button>
         <button class="quiz-option" data-value="d">Remove outliers</button>
-        <div class="quiz-explanation" data-text="CI width is proportional to 1/√n. To halve it, you need √n to double, which means n must quadruple. Going from 5 to 20 samples halves the CI width."></div>
+        <div class="quiz-explanation" data-text="CI width is roughly proportional to 1/√n (for moderate or large n, where the multiplier is nearly constant). To halve it, you need √n to double, which means n must quadruple. With very small n the t multiplier shrinks too, so the gain is a little larger: going from 5 to 20 samples makes the CI about 2.7 times narrower."></div>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="b">
-        <h4><span class="q-num">5</span> Two genes both have log2FC = 2.0 and p = 0.04. Gene A has 95% CI [0.1, 3.9]. Gene B has 95% CI [1.5, 2.5]. Which result is more reliable?</h4>
+        <h4><span class="q-num">5</span> Two genes both have log2FC = 2.0. Gene A has p = 0.04 and 95% CI [0.1, 3.9]. Gene B has p ≈ 1e-15 and 95% CI [1.5, 2.5]. Which fold change is estimated more precisely?</h4>
         <button class="quiz-option" data-value="a">Gene A (wider CI means more data)</button>
         <button class="quiz-option" data-value="b">Gene B (narrower CI means more precise estimate)</button>
-        <button class="quiz-option" data-value="c">Both are equally reliable (same p-value)</button>
+        <button class="quiz-option" data-value="c">Both are equally precise (same fold change)</button>
         <button class="quiz-option" data-value="d">Neither (p > 0.01)</button>
-        <div class="quiz-explanation" data-text="Gene B's narrow CI means the true fold change is tightly estimated around 2. Gene A's wide CI means the true effect could be almost zero or very large. Same p-value, very different reliability."></div>
+        <div class="quiz-explanation" data-text="Gene B's narrow CI means the true fold change is tightly estimated around 2. Gene A's wide CI means the true effect could be almost zero or very large. Same estimate, very different precision, and the p-values differ accordingly (0.04 versus about 1e-15), because the CI and the p-value come from the same estimate and standard error."></div>
       </div>
 
       <div class="quiz-score" style="display:none;"></div>

@@ -46,12 +46,12 @@
       <p>Not all AI is machine learning. Rule-based expert systems are AI. But in practice, when biologists say "AI" today, they almost always mean machine learning.</p>
 
       <h2>What is Machine Learning?</h2>
-      <p>Machine learning is how most modern AI actually works. Instead of writing explicit rules — "if gene X is high AND gene Y is low, predict cancer subtype A" — you show the computer many examples and let it learn the rules itself.</p>
+      <p>Machine learning is how most modern AI actually works. Instead of writing explicit rules — "if gene X is high AND gene Y is low, predict cancer type A" — you show the computer many examples and let it learn the rules itself.</p>
 
       <pre><code>Traditional programming:   Rules + Data  → Output
 Machine learning:          Data + Output → Rules (learned automatically)</code></pre>
 
-      <p>A machine learning model for cancer subtyping does not need a biologist to specify which genes matter. It learns which combinations of gene expression values tend to co-occur with which cancer subtypes — from thousands of patient samples. This is powerful. It is also dangerous. The model learns whatever patterns exist in the data, including batch effects, population biases, and technical artifacts. We return to this problem in Chapter 6.</p>
+      <p>A machine learning model for cancer type classification does not need a biologist to specify which genes matter. It learns which combinations of gene expression values tend to co-occur with which cancer types — from thousands of patient samples. This is powerful. It is also dangerous. The model learns whatever patterns exist in the data, including batch effects, population biases, and technical artifacts. We return to this problem in Chapter 6.</p>
 
       <h2>What is Deep Learning?</h2>
       <p>Standard machine learning works well when you know which features matter. For gene expression data, you might select the 100 most variable genes and feed those into a model. But what if the important signal is hidden in complex combinations of genes you did not think to include?</p>
@@ -86,7 +86,7 @@ Deep learning:  Raw data → Network learns features → Network learns predicti
           </tr>
         </thead>
         <tbody>
-          <tr style="border-bottom:1px solid var(--border);"><td style="padding:.75rem;">Cancer subtype classification</td><td style="padding:.75rem;">Random Forest, Logistic Regression</td><td style="padding:.75rem;">8</td></tr>
+          <tr style="border-bottom:1px solid var(--border);"><td style="padding:.75rem;">Cancer type classification</td><td style="padding:.75rem;">Random Forest, Logistic Regression</td><td style="padding:.75rem;">8</td></tr>
           <tr style="border-bottom:1px solid var(--border);"><td style="padding:.75rem;">Compressing gene expression</td><td style="padding:.75rem;">Autoencoders, VAEs</td><td style="padding:.75rem;">9, 10</td></tr>
           <tr style="border-bottom:1px solid var(--border);"><td style="padding:.75rem;">Single-cell batch correction</td><td style="padding:.75rem;">scVI</td><td style="padding:.75rem;">11</td></tr>
           <tr style="border-bottom:1px solid var(--border);"><td style="padding:.75rem;">Cell type annotation</td><td style="padding:.75rem;">Geneformer, scGPT</td><td style="padding:.75rem;">12</td></tr>
@@ -126,7 +126,7 @@ Deep learning:  Raw data → Network learns features → Network learns predicti
             <span style="color:var(--text-muted);margin-left:1rem;">↓</span><br>
             Tumor vs Normal<br>
             <span style="color:var(--text-muted);margin-left:1rem;">↓</span><br>
-            Cancer Subtypes<br>
+            Cancer Types<br>
             <span style="color:var(--text-muted);margin-left:1rem;">↓</span><br>
             Cell Types<br>
             <span style="color:var(--text-muted);margin-left:1rem;">↓</span><br>
@@ -150,7 +150,7 @@ Deep learning:  Raw data → Network learns features → Network learns predicti
       </div>
 
       <div style="background:linear-gradient(135deg,rgba(56,189,248,.08),rgba(167,139,250,.08));border:1px solid var(--accent);border-radius:12px;padding:1.5rem;margin:1.5rem 0;text-align:center;">
-        <p style="font-size:1.1rem;font-weight:600;margin:0;">Running Question: Can we predict cancer subtype from gene expression?</p>
+        <p style="font-size:1.1rem;font-weight:600;margin:0;">Running Question: Can we predict cancer type from gene expression?</p>
         <p style="color:var(--text-muted);font-size:.9rem;margin:.5rem 0 0;">And was the complexity of AI actually necessary to do it?</p>
       </div>
 

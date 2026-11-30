@@ -140,6 +140,7 @@ with open("blast_results.txt") as f:
         print(f"{query} → {subject}: {pident}% identity, length={length}, E={evalue}")
 
 # BLAST via NCBI web (slower, no local install needed)
+# Biopython 1.84+ also has newer Bio.Blast.qblast and Bio.Blast.parse; see the current Biopython Tutorial
 from Bio.Blast import NCBIWWW, NCBIXML
 
 result = NCBIWWW.qblast("blastn", "nt", "ATGCGATCGATCGATCG")
@@ -214,7 +215,7 @@ bam.close()</code></pre>
 
   <div class="tab-content" id="quiz">
     <div class="quiz-container">
-      <h3 style="margin-bottom:1rem;">Python Bioinformatics Quiz — 5 Free + 10 Premium</h3>
+      <h3 style="margin-bottom:1rem;">Python Bioinformatics Quiz — 10 Questions</h3>
 
       <div class="quiz-question" data-type="fillin" data-answer="SeqIO.parse||Bio.SeqIO.parse">
         <h4><span class="q-num">1</span> What Biopython function reads sequences from FASTA/FASTQ files?</h4>

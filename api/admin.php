@@ -1,9 +1,21 @@
 <?php
 session_start();
-define('ADMIN_PASSWORD', 'kasouq@54321');
+
+// The admin password is NOT stored in this file. Define ADMIN_PASSWORD in api/config.php
+// (git-ignored, lives on the server only). See api/config.example.php.
+if (is_file(__DIR__ . '/config.php')) {
+  require_once __DIR__ . '/config.php';
+}
+if (!defined('ADMIN_PASSWORD') || !is_string(ADMIN_PASSWORD) || ADMIN_PASSWORD === '') {
+  http_response_code(503);
+  header('Content-Type: text/plain; charset=UTF-8');
+  echo 'Admin disabled: define ADMIN_PASSWORD in api/config.php';
+  exit;
+}
 
 if (isset($_POST['password'])) {
-  if ($_POST['password'] === ADMIN_PASSWORD) {
+  if (is_string($_POST['password']) && hash_equals(ADMIN_PASSWORD, $_POST['password'])) {
+    session_regenerate_id(true);
     $_SESSION['admin'] = true;
   } else {
     $error = 'Wrong password.';
@@ -17,7 +29,6 @@ if (isset($_GET['logout'])) {
 }
 
 if (isset($_GET['delete']) && isset($_SESSION['admin'])) {
-  require 'config.php';
   $db = getDB();
   $stmt = $db->prepare('DELETE FROM comments WHERE id = ?');
   $stmt->execute([(int)$_GET['delete']]);
@@ -64,7 +75,6 @@ if (isset($_GET['delete']) && isset($_SESSION['admin'])) {
   </div>
 <?php else: ?>
   <?php
-    require 'config.php';
     $db = getDB();
     $total = $db->query('SELECT COUNT(*) FROM comments')->fetchColumn();
     $chapters = $db->query('SELECT COUNT(DISTINCT chapter) FROM comments')->fetchColumn();

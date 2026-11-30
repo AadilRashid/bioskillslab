@@ -77,6 +77,11 @@ samtools index sorted.bam
         <p>Always add read group information with <code>-R</code>. GATK and other downstream tools require it. The format is: <code>@RG\tID:id\tSM:sample\tPL:platform</code></p>
       </div>
 
+      <div class="callout tip">
+        <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> bwa-mem2 and minimap2</strong>
+        <p>BWA-MEM stays our teaching baseline. bwa-mem2 is its successor: per its README it produces alignments identical to bwa and is about 1.3-3.1x faster, depending on dataset and machine. Build its index with <code>bwa-mem2 index reference.fa</code>, then run <code>bwa-mem2 mem</code> like <code>bwa mem</code>. minimap2 can also map short reads with <code>-ax sr</code>; check the current documentation of either tool before switching.</p>
+      </div>
+
       <h2>SAM/BAM Format — The Alignment Standard</h2>
       <p>SAM (Sequence Alignment/Map) is a tab-delimited text format. BAM is its compressed binary equivalent. Every alignment tool outputs SAM/BAM.</p>
 
@@ -106,7 +111,7 @@ samtools index sorted.bam
       <pre><code>Flag  Meaning
 ────  ──────────────────────────────
 1     Read is paired
-2     Both reads mapped properly
+2     Properly paired (as judged by the aligner)
 4     Read is unmapped
 8     Mate is unmapped
 16    Read mapped to reverse strand
@@ -180,7 +185,8 @@ samtools view -c sorted.bam              # Total reads
 samtools view -c -F 4 sorted.bam        # Mapped reads (-F excludes flag)
 samtools view -c -f 4 sorted.bam        # Unmapped reads (-f requires flag)
 samtools view -c -F 1024 sorted.bam     # Non-duplicate reads
-samtools view -c -f 1 -F 12 sorted.bam  # Properly paired reads
+samtools view -c -f 2 sorted.bam        # Properly paired reads (FLAG 2, as judged by the aligner)
+samtools view -c -f 1 -F 12 sorted.bam  # Paired, with read and mate both mapped (not the same as -f 2)
 
 # Filter by quality and region
 samtools view -b -q 30 sorted.bam -o filtered.bam       # MAPQ >= 30
@@ -190,8 +196,9 @@ samtools view -b sorted.bam chr1:1000000-2000000 -o region.bam  # Extract region
 samtools depth sorted.bam | head
 # Output: chr  position  depth
 
-# Average coverage
-samtools depth sorted.bam | awk '{sum+=$3; n++} END {print "Avg depth:", sum/n}'
+# Average coverage: -a keeps zero-depth positions (by default they are skipped,
+# which overstates the average). -aa also includes reference sequences with no reads
+samtools depth -a sorted.bam | awk '{sum+=$3; n++} END {print "Avg depth:", sum/n}'
 
 # View alignments in a region (text-based viewer)
 samtools tview sorted.bam reference.fa</code></pre>
@@ -206,7 +213,7 @@ samtools tview sorted.bam reference.fa</code></pre>
 
   <div class="tab-content" id="quiz">
     <div class="quiz-container">
-      <h3 style="margin-bottom:1rem;">Alignment Quiz — 5 Free + 10 Premium</h3>
+      <h3 style="margin-bottom:1rem;">Alignment Quiz — 10 Questions</h3>
 
       <div class="quiz-question" data-type="terminal" data-answer="samtools view -c -F 4 sorted.bam||samtools view -c -F4 sorted.bam">
         <h4><span class="q-num">1</span> Count the number of mapped reads in <code>sorted.bam</code></h4>

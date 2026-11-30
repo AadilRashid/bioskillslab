@@ -19,7 +19,7 @@
 
       <h2>The Running Question Begins</h2>
       <p style="margin-bottom:1.5rem;"><a href="https://colab.research.google.com/github/AadilRashid/bioskillslab/blob/main/notebooks/aiml_ch07_pca.ipynb" target="_blank" style="display:inline-flex;align-items:center;gap:.5rem;background:#F9AB00;color:#000;padding:.6rem 1.2rem;border-radius:8px;font-weight:600;text-decoration:none;font-size:.9rem;"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab" style="height:20px;"> Run this chapter in Google Colab</a></p>
-      <p>From Chapter 1 we have been asking: can we predict cancer subtype from gene expression? In Chapters 1 through 6 you built the conceptual foundation — what a model is, what tasks exist, how to evaluate them, and when not to use AI at all. Now the work begins.</p>
+      <p>From Chapter 1 we have been asking: can we predict cancer type from gene expression? In Chapters 1 through 6 you built the conceptual foundation — what a model is, what tasks exist, how to evaluate them, and when not to use AI at all. Now the work begins.</p>
       <p>Before training any model, you need to understand your data. What does it look like? How is it structured? What transformations does it need before an algorithm can learn from it? And critically — does the signal you care about actually exist in the data, or will any model you build be chasing noise?</p>
       <p>This chapter answers all of those questions using the Cancer Genome Atlas (TCGA) Pan-Cancer dataset — one of the most important public genomics resources ever assembled.</p>
 
@@ -30,22 +30,35 @@
       <pre><code>Dataset:    TCGA Pan-Cancer Atlas (RNA-seq)
 Samples:    ~10,000 tumour samples
 Features:   ~20,000 genes (RNA-seq expression values)
-Labels:     33 cancer types (BRCA, LUAD, COAD, GBM, etc.)
+Labels:     33 TCGA projects = 33 cancer types (BRCA, LUAD, COAD, GBM, etc.)
 Source:     UCSC Xena Browser (tcga.xenahubs.net)
-File:       TCGA_gene_expression.tsv (~1.5 GB)</code></pre>
+
+Colab notebook subset (what Chapters 7 to 10 actually run):
+Samples:    750 (150 each from BRCA, LUAD, KIRC, PRAD, COAD)
+Features:   160 cancer-relevant genes (selected by Entrez ID)
+Labels:     5 cancer types
+Source:     cBioPortal REST API (www.cbioportal.org/api)</code></pre>
+
+      <div class="callout tip">
+        <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Cancer type, not cancer subtype</strong>
+        <p>A TCGA project code such as BRCA or LUAD names the tissue and tumour type. It is not a molecular subtype (for example, the PAM50 subtypes within breast cancer). So the running question is cancer <em>type</em> classification. The full Pan-Cancer matrix has 33 types; the notebook, so that it fits free-tier Colab memory, uses only 5 of them. Numbers you see in the notebook (accuracy, variance explained) will differ from numbers quoted here for the full dataset.</p>
+      </div>
 
       <h3>Downloading the Data</h3>
-      <pre><code># Download TCGA Pan-Cancer expression data from UCSC Xena
-# Go to: https://tcga.xenahubs.net
-# Dataset: TCGA Pan-Cancer (PANCAN) gene expression RNAseq
-# File: EB++AdjustPANCAN_IlluminaHiSeq_RNASeqV2.geneExp.xena
+      <pre><code># Route 1 (the Colab notebook, nothing to download by hand):
+# notebooks/aiml_ch07_pca.ipynb queries the public cBioPortal REST API with
+# the requests package, one TCGA study per cancer type:
+#   GET  https://www.cbioportal.org/api/studies/brca_tcga/samples
+#   POST https://www.cbioportal.org/api/molecular-profiles/brca_tcga_rna_seq_v2_mrna/molecular-data/fetch
+# and pivots the long-format reply (sample, gene, value) into a samples x genes table.
 
-# Or use the GDC portal programmatically:
-pip install gdc-client
-gdc-client download -m manifest.txt -d tcga_data/
+# Route 2 (optional, full Pan-Cancer matrix; the notebook says it needs about 32 GB RAM):
+# Open the UCSC Xena Browser (https://xenabrowser.net), choose the TCGA Pan-Cancer
+# (PANCAN) cohort, and download its gene-expression RNAseq file.
+# Or use the GDC Data Portal (https://portal.gdc.cancer.gov); see the GDC
+# documentation for its current download tool and commands.</code></pre>
 
-# For this course, a pre-processed subset is available:
-wget https://osf.io/download/tcga_pancan_expression_subset.tsv.gz</code></pre>
+      <p>The data-loading code in the next section is <strong>illustrative</strong>: it assumes a genes-by-samples table that you downloaded yourself (Route 2), and the file names are placeholders. The notebook builds its samples-by-genes matrix directly from the API reply and takes each sample's label from the study it came from.</p>
 
       <h2>The Gene Expression Matrix</h2>
       <p>Every machine learning task in genomics starts with the same fundamental data structure: the expression matrix. Understanding this matrix deeply is more important than understanding any algorithm.</p>
@@ -76,8 +89,8 @@ expr = pd.read_csv('tcga_pancan_expression.tsv', sep='\t', index_col=0)
 # Transpose: rows = samples, columns = genes
 expr = expr.T
 
-print(f"Samples: {expr.shape[0]}")   # ~10,000
-print(f"Genes:   {expr.shape[1]}")   # ~20,000
+print(f"Samples: {expr.shape[0]}")   # ~10,000 (full matrix); 750 in the notebook
+print(f"Genes:   {expr.shape[1]}")   # ~20,000 (full matrix); 160 in the notebook
 
 # Load labels
 labels = pd.read_csv('tcga_labels.tsv', sep='\t', index_col=0)
@@ -88,11 +101,21 @@ print(labels['cancer_type'].value_counts())</code></pre>
       <p>Normalisation removes these technical differences. For gene expression data used in machine learning, two transformations are almost always applied:</p>
       <p><strong>Step 1: Log transformation.</strong> Gene expression values span several orders of magnitude. A highly expressed housekeeping gene might have counts of 100,000 while a lowly expressed transcription factor might have counts of 10. This enormous range causes algorithms to weight highly expressed genes far more heavily than they deserve. Log transformation compresses the range:</p>
 
-      <pre><code># Log2 transform (add 1 to avoid log(0))
+      <pre><code># Step 0: check the value range BEFORE logging
+print(expr.values.min(), expr.values.max())
+# Maximum in the thousands or more  -> raw counts / RSEM: apply log2(x + 1)
+# Maximum around 20 or less         -> already log-transformed: do NOT log again
+
+# Log2 transform (add 1 to avoid log(0))
 expr_log = np.log2(expr + 1)
 
 # Before: range 0 to 100,000
 # After:  range 0 to ~17</code></pre>
+
+      <div class="callout warning">
+        <strong><i data-lucide="alert-triangle" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Check the range before you log</strong>
+        <p>Whether a table is already log-transformed depends on where it came from, and logging twice flattens real differences. The Chapter 7 notebook uses the cBioPortal RSEM values as downloaded and applies no extra log step; its markdown cell says they are already log-transformed. Print the minimum and maximum of your own matrix to confirm, as above, whatever the source says.</p>
+      </div>
 
       <p><strong>Step 2: Standardisation (z-score scaling).</strong> After log transformation, different genes still have different means and variances. Standardisation puts every gene on the same scale — zero mean, unit variance — so that no gene dominates the analysis simply because it happens to have higher absolute values.</p>
 
@@ -149,7 +172,7 @@ plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left', fontsize=6)
 plt.tight_layout()
 plt.show()</code></pre>
 
-      <p>When you run this on TCGA data, you will see something remarkable: many cancer types separate clearly in the first two principal components, using only two numbers derived from 20,000 gene measurements. Breast cancer clusters together. Kidney cancers cluster together. Brain tumours cluster together. The biology is visible in the data before any supervised learning has been done.</p>
+      <p>When you run this on TCGA data, you will see something remarkable: many cancer types separate clearly in the first two principal components, using only two numbers derived from 20,000 gene measurements (the 5-type, 160-gene notebook subset shows the same idea on a smaller scale). Breast cancer clusters together. Kidney cancers cluster together. Brain tumours cluster together. The biology is visible in the data before any supervised learning has been done.</p>
       <p>This is an important finding in itself. It tells you that a simple linear classifier — logistic regression on PCA components — will likely work well. And it sets up the key question of Chapter 8: how much better, if at all, does a more complex model do?</p>
 
       <h2>Elbow Plot — How Many Components?</h2>
@@ -174,7 +197,7 @@ print(f"10 PCs explain: {cumulative[9]*100:.1f}%")
 print(f"20 PCs explain: {cumulative[19]*100:.1f}%")
 print(f"50 PCs explain: {cumulative[49]*100:.1f}%")</code></pre>
 
-      <p>For TCGA data, the elbow typically appears around 20-30 components, which together explain 60-70% of the total variance. Using 50 components for downstream classification captures the vast majority of the signal while discarding most of the noise.</p>
+      <p>For the full TCGA Pan-Cancer matrix, the elbow typically appears around 20-30 components, which together explain 60-70% of the total variance. Using 50 components for downstream classification captures the vast majority of the signal while discarding most of the noise.</p>
 
       <h2>Checking for Batch Effects</h2>
       <p>Before trusting your PCA, check whether samples are separating by biology or by technical factors. Colour your PCA plot by sequencing batch, collection site, or year of sample collection. If samples cluster by any of these, you have a batch effect that must be corrected before training any model.</p>

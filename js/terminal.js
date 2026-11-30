@@ -17,10 +17,71 @@ const FS = {
   '/home/user/project/data/reference.fa': {type:'file', content:'>chr1\nATCGATCGATCGATCGATCGATCGATCGATCGATCGATCG\n>chr2\nGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCT\n'},
 };
 
+// Split a command line into words, honouring '...' and "..." (quotes are removed, like a shell).
+function termTokenize(line) {
+  const out = [];
+  let cur = '', q = null, has = false;
+  for (const ch of String(line)) {
+    if (q) { if (ch === q) q = null; else cur += ch; }
+    else if (ch === '"' || ch === "'") { q = ch; has = true; }
+    else if (/\s/.test(ch)) { if (cur || has) { out.push(cur); cur = ''; has = false; } }
+    else cur += ch;
+  }
+  if (cur || has) out.push(cur);
+  return out;
+}
+
+// Split on '|' that is not inside quotes, so grep "a|b" file is one command, not a pipe.
+function termSplitPipeline(cmd) {
+  const parts = [];
+  let cur = '', q = null;
+  for (const ch of String(cmd)) {
+    if (q) { cur += ch; if (ch === q) q = null; }
+    else if (ch === '"' || ch === "'") { q = ch; cur += ch; }
+    else if (ch === '|') { parts.push(cur.trim()); cur = ''; }
+    else cur += ch;
+  }
+  parts.push(cur.trim());
+  return parts;
+}
+
+// grep arguments: short flags (-i -v -c -n, -E accepted and ignored), then pattern, then files.
+function termParseGrep(args) {
+  const o = { i: false, v: false, c: false, n: false, pattern: null, files: [] };
+  args.forEach(a => {
+    if (/^-[A-Za-z]+$/.test(a)) {
+      for (const f of a.slice(1)) if (f in o && typeof o[f] === 'boolean') o[f] = true;
+    } else if (o.pattern === null) o.pattern = a;
+    else o.files.push(a);
+  });
+  return o;
+}
+
+// Return the lines of `content` that grep would print. The pattern is a JavaScript regular
+// expression; if it does not compile (for example "[" or "(") fall back to a plain substring match.
+function termGrepLines(content, o) {
+  let test;
+  try {
+    const re = new RegExp(o.pattern, o.i ? 'i' : '');
+    test = line => re.test(line);
+  } catch (e) {
+    const needle = o.i ? o.pattern.toLowerCase() : o.pattern;
+    test = line => (o.i ? line.toLowerCase() : line).includes(needle);
+  }
+  const lines = content.split('\n');
+  if (lines.length && lines[lines.length - 1] === '') lines.pop(); // text after the final newline is not a line
+  const hits = [];
+  lines.forEach((text, idx) => { if (test(text) !== o.v) hits.push({ no: idx + 1, text }); });
+  return hits;
+}
+
 function initTerminal(container) {
-  let cwd = '/home/user';
+  if (!container || container.dataset.terminalReady === 'true') return; // already wired up: do not bind twice
   const body = container.querySelector('.terminal-body');
   const input = container.querySelector('.terminal-input');
+  if (!body || !input) return;
+  container.dataset.terminalReady = 'true';
+  let cwd = '/home/user';
   const history = [];
   let histIdx = -1;
 
@@ -56,8 +117,8 @@ function initTerminal(container) {
     const c = parts[0];
     const args = parts.slice(1);
 
-    // Handle pipes simply
-    if (cmd.includes('|')) return execPipe(cmd);
+    // Handle pipes simply (a '|' inside quotes, such as grep "a|b" file, is not a pipe)
+    if (termSplitPipeline(cmd).length > 1) return execPipe(cmd);
 
     switch(c) {
       case 'pwd': addLine(cwd); break;
@@ -67,7 +128,7 @@ function initTerminal(container) {
       case 'head': cmdHead(args); break;
       case 'tail': cmdTail(args); break;
       case 'wc': cmdWc(args); break;
-      case 'grep': cmdGrep(args); break;
+      case 'grep': cmdGrep(termTokenize(cmd).slice(1)); break;
       case 'awk': cmdAwk(cmd); break;
       case 'cut': cmdCut(args); break;
       case 'sort': cmdSort(args); break;
@@ -176,27 +237,18 @@ function initTerminal(container) {
     });
   }
 
+  // grep [-i] [-v] [-c] [-n] pattern file...   (pattern is a regular expression; see termGrepLines)
   function cmdGrep(args) {
-    let flags = '';
-    let pattern = '';
-    let files = [];
-    args.forEach(a => {
-      if (a.startsWith('-')) flags += a;
-      else if (!pattern) pattern = a.replace(/['"]/g,'');
-      else files.push(a);
-    });
-    if (!pattern) { addLine('Usage: grep [flags] pattern file','error'); return; }
-    files.forEach(f => {
+    const o = termParseGrep(args);
+    if (o.pattern === null || !o.files.length) { addLine('Usage: grep [-i -v -c -n] pattern file','error'); return; }
+    const many = o.files.length > 1;
+    o.files.forEach(f => {
       const content = getFileContent(f);
-      if (!content) { addLine(`grep: ${f}: No such file`,'error'); return; }
-      const lines = content.split('\n');
-      const matches = lines.filter(l => {
-        const src = flags.includes('i') ? l.toLowerCase() : l;
-        const pat = flags.includes('i') ? pattern.toLowerCase() : pattern;
-        return flags.includes('v') ? !src.includes(pat) : src.includes(pat);
-      });
-      if (flags.includes('c')) addLine(String(matches.length));
-      else matches.forEach(l => addLine(l));
+      if (content === null || content === undefined) { addLine(`grep: ${f}: No such file`,'error'); return; }
+      const hits = termGrepLines(content, o);
+      const prefix = many ? f + ':' : '';
+      if (o.c) addLine(prefix + String(hits.length));
+      else hits.forEach(h => addLine(prefix + (o.n ? h.no + ':' : '') + h.text));
     });
   }
 
@@ -317,7 +369,7 @@ function initTerminal(container) {
 
   function execPipe(cmd) {
     // Simple pipe: run first command, feed output to second
-    const parts = cmd.split('|').map(s => s.trim());
+    const parts = termSplitPipeline(cmd);
     // Execute first part and capture
     let firstOutput = '';
     const origAdd = addLine;
@@ -327,21 +379,14 @@ function initTerminal(container) {
 
     // Hacky but works for demo: run first command, capture, feed to second
     // For now just handle common patterns
-    if (cmd.includes('grep') && cmd.includes('wc')) {
-      // grep pattern file | wc -l
-      const grepPart = parts[0];
-      const gArgs = grepPart.split(/\s+/).slice(1);
-      let pattern = '', files = [], flags = '';
-      gArgs.forEach(a => {
-        if(a.startsWith('-')) flags+=a;
-        else if(!pattern) pattern=a.replace(/['"]/g,'');
-        else files.push(a);
-      });
-      files.forEach(f => {
+    if (parts[0].startsWith('grep') && parts[1] && parts[1].startsWith('wc')) {
+      // grep pattern file | wc -l   (counts the matching lines)
+      const o = termParseGrep(termTokenize(parts[0]).slice(1));
+      if (o.pattern === null || !o.files.length) { addLine('Usage: grep [-i -v -c -n] pattern file | wc -l','error'); return; }
+      o.files.forEach(f => {
         const content = getFileContent(f);
-        if (!content) return;
-        const matches = content.split('\n').filter(l => l.includes(pattern));
-        addLine(String(matches.length));
+        if (content === null || content === undefined) { addLine(`grep: ${f}: No such file`,'error'); return; }
+        addLine(String(termGrepLines(content, o).length));
       });
       return;
     }
@@ -374,14 +419,24 @@ function initTerminal(container) {
       'head [-n N]  - Show first N lines',
       'tail [-n N]  - Show last N lines',
       'wc [-l/-w/-c]- Count lines/words/chars',
-      'grep [-c/-i/-v] <pattern> <file>',
+      'grep [-i -v -c -n] <regex> <file>',
+      '              regex = JavaScript regular expression;',
+      '              an invalid pattern is matched as plain text',
       'awk          - Text processing (common patterns)',
       'cut -f1,2    - Extract columns',
       'sort [-n/-r] - Sort lines',
       'uniq [-c]    - Unique lines',
+      'seq N [M]    - Print numbers 1..N (or N..M)',
       'echo <text>  - Print text',
+      'date         - Print the current date and time',
+      'whoami       - Print the user name',
+      'mkdir <dir>  - Simulated, creates nothing',
+      'touch <file> - Simulated, creates nothing',
+      'man          - Points you to help',
+      'help         - Show this list',
       'clear        - Clear terminal',
       '',
+      'Pipes: grep ... | wc -l  and  sort file | uniq -c',
       'Sample files: sequences.fasta, reads.fastq,',
       '  genes.bed, counts.tsv, project/',
     ];
@@ -400,17 +455,8 @@ function initTerminal(container) {
       e.preventDefault();
       if (histIdx > 0) { histIdx--; input.value = history[histIdx]; }
       else { histIdx=-1; input.value=''; }
-    } else if (e.key === 'Tab') {
-      e.preventDefault();
-      // Simple tab completion for filenames
-      const val = input.value;
-      const lastWord = val.split(/\s+/).pop();
-      const dir = FS[cwd];
-      if (dir && dir.children) {
-        const match = dir.children.find(c => c.startsWith(lastWord));
-        if (match) input.value = val.slice(0, val.length - lastWord.length) + match;
-      }
     }
+    // Tab is deliberately not handled: keyboard users must be able to Tab out of the terminal.
   });
 
   // Focus terminal on click

@@ -41,6 +41,11 @@ Filtered VCF
   ↓ Annotation (SnpEff, VEP)
 Annotated VCF</code></pre>
 
+      <div class="callout tip">
+        <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Other Germline Callers</strong>
+        <p>GATK remains the reference pipeline for learning, so this chapter follows it. For germline calling, DeepVariant (Google's deep-learning caller) and DRAGEN (Illumina's secondary-analysis platform) are also widely used today. Both write standard VCF or gVCF files, so the VCF skills below carry over. Check each tool's current documentation, and DRAGEN's licensing, before choosing one.</p>
+      </div>
+
       <h3>Step 1: Mark Duplicates</h3>
       <pre><code>gatk MarkDuplicates \
     -I sorted.bam \
@@ -109,8 +114,9 @@ gatk VariantFiltration -V raw_snps.vcf.gz \
 ##FORMAT=&lt;ID=DP,Number=1,Type=Integer,Description="Read Depth"&gt;
 ##FORMAT=&lt;ID=AD,Number=R,Type=Integer,Description="Allelic Depths"&gt;
 #CHROM  POS     ID      REF  ALT  QUAL  FILTER  INFO           FORMAT       SAMPLE1     SAMPLE2
-chr1    12345   rs123   A    G    99    PASS    DP=60;AF=0.5   GT:DP:AD    0/1:30:15,15  0/0:28:28,0
-chr1    67890   .       CT   C    50    PASS    DP=40;AF=0.25  GT:DP:AD    0/1:20:15,5   0/0:18:18,0</code></pre>
+chr1    12345   rs123   A    G    99    PASS    DP=58;AF=0.25  GT:DP:AD    0/1:30:15,15  0/0:28:28,0
+chr1    67890   .       CT   C    50    PASS    DP=38;AF=0.25  GT:DP:AD    0/1:20:15,5   0/0:18:18,0</code></pre>
+      <p>In the first record, INFO <code>DP</code> is the sum of the per-sample depths (30 + 28 = 58). INFO <code>AF</code> is the fraction of called alleles that are ALT: one ALT allele among 4 (two diploid samples) = 0.25.</p>
 
       <h3>Genotype Field (GT)</h3>
       <pre><code>0/0  = Homozygous reference (both alleles = REF)
@@ -143,7 +149,11 @@ bcftools merge sample1.vcf.gz sample2.vcf.gz -o merged.vcf.gz</code></pre>
 
       <h2>Variant Annotation</h2>
       <pre><code># SnpEff — predict functional effects
-snpEff ann GRCh38.105 filtered_snps.vcf.gz > annotated.vcf
+# List the databases your SnpEff install knows about (read from its local config,
+# so a newer SnpEff release may list newer ones), then pick a current database
+# that matches your reference build and annotation
+snpEff databases | grep -i GRCh38
+snpEff ann &lt;database_name&gt; filtered_snps.vcf.gz &gt; annotated.vcf
 
 # Categories of variant effects:
 # HIGH:     frameshift, stop gained, splice donor/acceptor
@@ -173,7 +183,7 @@ vep --input_file filtered.vcf.gz \
 
   <div class="tab-content" id="quiz">
     <div class="quiz-container">
-      <h3 style="margin-bottom:1rem;">Variant Calling Quiz — 5 Free + 10 Premium</h3>
+      <h3 style="margin-bottom:1rem;">Variant Calling Quiz — 10 Questions</h3>
 
       <div class="quiz-question" data-type="choice" data-answer="b">
         <h4><span class="q-num">1</span> What does the VCF genotype <code>0/1</code> mean?</h4>

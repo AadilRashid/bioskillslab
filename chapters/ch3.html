@@ -283,7 +283,7 @@ awk '/^>/{if(seq)print seq; print; seq=""} !/^>/{seq=seq$0} END{print seq}' seqs
   <!-- QUIZ -->
   <div class="tab-content" id="quiz">
     <div class="quiz-container">
-      <h3 style="margin-bottom:1rem;">Hands-On Unix Quiz — 5 Free + 10 Premium</h3>
+      <h3 style="margin-bottom:1rem;">Hands-On Unix Quiz — 15 Questions</h3>
 
       <div class="quiz-question" data-type="terminal" data-answer="grep -c > sequences.fasta||grep -c '>' sequences.fasta||grep -c \">\" sequences.fasta||grep -c ^> sequences.fasta||grep -c '^>' sequences.fasta">
         <h4><span class="q-num">1</span> Count the number of sequences in <code>sequences.fasta</code></h4>
@@ -369,7 +369,6 @@ awk '/^>/{if(seq)print seq; print; seq=""} !/^>/{seq=seq$0} END{print seq}' seqs
         <div class="quiz-explanation" data-text="The pipe connects stdout of the left command to stdin of the right command. This lets you chain tools: grep | sort | uniq | head. > writes to file, >> appends."></div>
       </div>
 
-      <!-- EXTRA PREMIUM: Biostar-inspired advanced questions -->
       <div class="quiz-question premium" data-type="terminal" data-answer="cut -f1 genes.bed | sort | uniq -c | sort -rn||cut -f1 genes.bed|sort|uniq -c|sort -rn">
         <h4><span class="q-num">11</span> Use the sort-uniq-count-rank pattern to count how many genes are on each chromosome in <code>genes.bed</code>, sorted by frequency</h4>
         <input type="text" class="quiz-terminal-input" placeholder="$ " style="width:100%;padding:.75rem;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;color:var(--green);font-family:'JetBrains Mono',monospace;">

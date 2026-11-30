@@ -1,7 +1,14 @@
-﻿const state = {
+﻿function loadProgress() {
+  try {
+    const p = JSON.parse(localStorage.getItem('bsl_progress') || '{}');
+    return p && typeof p === 'object' && !Array.isArray(p) ? p : {};
+  } catch (e) { return {}; }
+}
+const state = {
   currentPage: 'home',
-  progress: JSON.parse(localStorage.getItem('bsl_progress') || '{}'),
-  theme: localStorage.getItem('bsl_theme') || 'dark'
+  course: null,
+  progress: loadProgress(),
+  theme: (function () { try { return localStorage.getItem('bsl_theme') || 'dark'; } catch (e) { return 'dark'; } })()
 };
 
 const chapters = [
@@ -30,16 +37,19 @@ document.addEventListener('DOMContentLoaded', () => {
   setupNav();
   setupThemeToggle();
   setupMenuBtn();
-  navigate('home');
+  setupAuthModal();
+  setupCardKeys();
+  window.addEventListener('hashchange', onHashChange);
+  renderRoute();
   updateProgress();
-  lucide.createIcons();
+  refreshIcons();
 });
 
 function applyTheme() {
   document.documentElement.setAttribute('data-theme', state.theme);
   const btn = document.getElementById('themeToggle');
   if (btn) btn.innerHTML = state.theme === 'dark' ? '<i data-lucide="sun"></i>' : '<i data-lucide="moon"></i>';
-  lucide.createIcons();
+  refreshIcons();
   // Sync Giscus theme
   const giscusFrame = document.querySelector('iframe.giscus-frame');
   if (giscusFrame) {
@@ -58,78 +68,403 @@ function setupThemeToggle() {
   });
 }
 
+/* ===== Hash router, boot safety and progress (step 1, 2, 5) ===== */
+const COURSES = {
+  bioinfo: 'Bioinformatics Data Skills',
+  stats: 'Statistics for Biology',
+  aiml: 'AI/ML for Genomics'
+};
+const COURSE_KEYS = ['bioinfo', 'stats', 'aiml'];
+window.COURSES = COURSES;
+const TRACKABLE_RE = /^(ch\d+|project\d+|stat\d+|statproject|aiml\d+|aiml-project)$/;
+const HOME_TITLE = document.title;
+let routeSeq = 0;
+let firstRender = true;
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+window.escapeHtml = escapeHtml;
+
+function refreshIcons() {
+  try { lucide.createIcons(); } catch (e) { /* icons are optional */ }
+}
+
+function lsGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+function lsSet(key, val) { try { localStorage.setItem(key, val); } catch (e) { /* storage may be blocked */ }
+}
+
+function courseOfPage(id) {
+  if (!id) return null;
+  const m = /^course-(bioinfo|stats|aiml)$/.exec(id);
+  if (m) return m[1];
+  if (/^aiml/.test(id)) return 'aiml';
+  if (/^stat/.test(id)) return 'stats';
+  if (/^(ch\d+|project\d+|exam|resources|glossary|cheatsheets)$/.test(id)) return 'bioinfo';
+  return null;
+}
+
+function savedCourse() {
+  const c = lsGet('bsl_course');
+  return COURSE_KEYS.includes(c) ? c : 'bioinfo';
+}
+
+function setCourse(course) {
+  if (!COURSE_KEYS.includes(course)) course = 'bioinfo';
+  state.course = course;
+  lsSet('bsl_course', course);
+  COURSE_KEYS.forEach(k => {
+    const n = document.getElementById('nav-' + k);
+    if (n) n.style.display = k === course ? '' : 'none';
+  });
+  const sel = document.getElementById('courseSelector');
+  if (sel && sel.value !== course) sel.value = course;
+  updateProgress();
+}
+
+function parseRoute(hash) {
+  let h = String(hash || '').replace(/^#/, '');
+  try { h = decodeURIComponent(h); } catch (e) { /* keep raw */ }
+  h = h.split('?')[0].replace(/\/+$/, '');
+  if (/^verify(\/|$)/.test(h)) h = '/' + h; // legacy #verify/CODE
+  h = h.replace(/^\/+/, '');
+  if (h === '' || h === 'home') return { id: 'home' };
+  let m = /^course\/([^/]+)$/.exec(h);
+  if (m) return { id: 'course-' + m[1].toLowerCase() };
+  m = /^verify\/([^/]+)$/.exec(h);
+  if (m) return { id: 'verify', code: m[1].toUpperCase() };
+  m = /^cert-([^/]+)$/.exec(h);
+  if (m) return { id: 'cert-' + m[1].toUpperCase(), code: m[1].toUpperCase() };
+  return { id: h };
+}
+
+function hashFor(page) {
+  page = String(page || 'home');
+  if (page === 'home') return '#/';
+  const m = /^course-(bioinfo|stats|aiml)$/.exec(page);
+  if (m) return '#/course/' + m[1];
+  return '#/' + page;
+}
+
+function navigate(page) {
+  const target = hashFor(page);
+  const cur = location.hash;
+  if (cur === target || (target === '#/' && (cur === '' || cur === '#'))) renderRoute();
+  else location.hash = target;
+}
+window.navigate = navigate;
+window.retryRoute = function () { renderRoute(); };
+
+function navLinkFor(id) {
+  const links = document.querySelectorAll('#sidebarNav a[data-page]');
+  for (const a of links) if (a.dataset.page === id) return a;
+  return null;
+}
+
+function linkText(a) {
+  if (!a) return '';
+  const c = a.cloneNode(true);
+  c.querySelectorAll('.badge,i,svg').forEach(n => n.remove());
+  return c.textContent.replace(/\s+/g, ' ').trim();
+}
+
+function knownPage(id) {
+  if (id === 'home' || id === 'verify') return true;
+  if (/^cert-[A-Za-z0-9]+$/.test(id)) return true;
+  return !!navLinkFor(id);
+}
+
+function pageTitle(id) {
+  if (id === 'home') return '';
+  if (/^course-/.test(id)) return (COURSES[id.slice(7)] || 'Course') + ': course overview';
+  if (id.indexOf('cert-') === 0) return 'Certificate ' + id.slice(5);
+  return linkText(navLinkFor(id)) || id;
+}
+
+function updateBreadcrumb(id, title) {
+  const bc = document.getElementById('breadcrumb');
+  if (!bc) return;
+  if (id === 'home') { bc.textContent = 'Home'; return; }
+  const course = courseOfPage(id);
+  let h = '<a href="#/">Home</a>';
+  if (course && id !== 'course-' + course) h += ' / <a href="' + hashFor('course-' + course) + '">' + escapeHtml(COURSES[course]) + '</a>';
+  h += ' / <span>' + escapeHtml(title) + '</span>';
+  bc.innerHTML = h;
+}
+
+function updateNavState(id) {
+  const cont = document.getElementById('nav-' + state.course);
+  document.querySelectorAll('#sidebarNav a[data-page]').forEach(a => {
+    const inCourse = a.closest('#nav-bioinfo, #nav-stats, #nav-aiml');
+    const on = (!inCourse || inCourse === cont) && a.dataset.page === id;
+    a.classList.toggle('active', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    const done = !!state.progress[a.dataset.page];
+    let b = a.querySelector('.badge');
+    if (done && !b) {
+      b = document.createElement('span');
+      b.className = 'badge';
+      b.textContent = '\u2713';
+      b.setAttribute('aria-label', 'completed');
+      a.appendChild(b);
+    } else if (!done && b) b.remove();
+  });
+}
+
+function renderRoute() {
+  const el = document.getElementById('content');
+  if (!el) return;
+  const route = parseRoute(location.hash);
+  const id = route.id;
+  const seq = ++routeSeq;
+  const known = knownPage(id);
+  state.currentPage = id;
+  state.route = route;
+  el.setAttribute('data-route', id);
+  el.setAttribute('data-status', 'loading');
+  setMenuOpen(false);
+  stopExamTimers();
+  setCourse((known && courseOfPage(id)) || state.course || savedCourse());
+  const title = known ? pageTitle(id) : 'Page not found';
+  document.title = title ? title + ' | BioSkills Lab' : HOME_TITLE;
+  updateBreadcrumb(known ? id : 'notfound', title || 'Home');
+  updateNavState(id);
+  const ann = document.getElementById('routeAnnouncer');
+  if (ann) ann.textContent = title || 'Home';
+  window.scrollTo(0, 0);
+  el.scrollTop = 0;
+  if (!firstRender) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
+  firstRender = false;
+  if (!known) { renderNotFound(el, id); return; }
+  try { loadPage(route, seq); } catch (err) { console.error(err); renderRetry(el); }
+}
+
+function renderNotFound(el, id) {
+  document.title = 'Page not found | BioSkills Lab';
+  const ann = document.getElementById('routeAnnouncer');
+  if (ann) ann.textContent = 'Page not found';
+  el.setAttribute('data-status', 'notfound');
+  el.innerHTML = '<div class="module-page"><div class="module-header"><h1>Page not found</h1><p>We could not find <code>' + escapeHtml(id) + '</code>. The link may be mistyped, or the page may not be published yet.</p></div><p><a class="hero-btn" href="#/" style="display:inline-flex;text-decoration:none;">Go to the home page</a></p></div>';
+}
+
+function renderRetry(el) {
+  el.setAttribute('data-status', 'error');
+  el.innerHTML = '<div class="module-page"><div class="module-header"><h1>Could not load this page</h1><p>The page could not be fetched. Check your connection and try again.</p></div><p><button type="button" class="hero-btn" onclick="retryRoute()">Try again</button></p></div>';
+}
+
+
+// Fetch a fragment. Returns { html } or { kind: 'notfound' | 'error' | 'stale' }.
+async function fetchHtml(path, seq) {
+  let resp;
+  try { resp = await fetch(path); } catch (e) { return { kind: seq === routeSeq ? 'error' : 'stale' }; }
+  if (seq !== routeSeq) return { kind: 'stale' };
+  if (resp.status === 404 || resp.status === 410) return { kind: 'notfound' };
+  if (!resp.ok) return { kind: 'error' };
+  let html;
+  try { html = await resp.text(); } catch (e) { return { kind: seq === routeSeq ? 'error' : 'stale' }; }
+  if (seq !== routeSeq) return { kind: 'stale' };
+  return { html: html };
+}
+
+function showFetchProblem(el, id, r, seq) {
+  if (seq !== routeSeq || r.kind === 'stale') return;
+  if (r.kind === 'notfound') renderNotFound(el, id); else renderRetry(el);
+}
+
+function fragmentPath(id) {
+  if (id.indexOf('stat') === 0) return 'chapters/stats/' + id + '.html';
+  if (id.indexOf('aiml') === 0) return 'chapters/aiml/' + id + '.html';
+  return 'chapters/' + id + '.html';
+}
+
+function setupCardKeys() {
+  const content = document.getElementById('content');
+  if (content) content.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const t = e.target;
+    if (t && t.matches && t.matches('.module-card[tabindex], .section-toggle[tabindex]')) { e.preventDefault(); t.click(); }
+  });
+  // Mobile drawer backdrop: a click outside the sidebar and the menu button closes the drawer.
+  document.addEventListener('click', e => {
+    const sb = document.getElementById('sidebar');
+    if (sb && sb.classList.contains('open') && !e.target.closest('#sidebar') && !e.target.closest('#menuBtn')) setMenuOpen(false);
+  });
+}
+
+function loadPage(route, seq) {
+  const el = document.getElementById('content');
+  const id = route.id;
+  const sync = fn => { fn(); if (seq === routeSeq) el.setAttribute('data-status', 'ready'); };
+  if (id === 'home') return sync(() => renderHome(el));
+  if (/^course-/.test(id)) {
+    if (typeof window.renderCourseOverview !== 'function' || !COURSES[id.slice(7)]) { renderNotFound(el, id); return; }
+    return sync(() => { window.renderCourseOverview(el, id.slice(7)); refreshIcons(); });
+  }
+  if (id === 'resources') return sync(() => renderResources(el));
+  if (id === 'stat-resources') return sync(() => renderStatResources(el));
+  if (id === 'stat-glossary') return sync(() => renderStatGlossary(el));
+  if (id === 'glossary') return sync(() => renderGlossary(el));
+  if (id === 'cheatsheets') return sync(() => renderCheatSheets(el));
+  if (id === 'exam') { loadExamPage(el, seq); return; }
+  if (id === 'stat-exam') { loadStatExamPage(el, seq); return; }
+  if (id.indexOf('cert-') === 0) { loadCertPage(el, id.slice(5), seq); return; }
+  if (id === 'verify') {
+    sync(() => renderVerify(el));
+    if (route.code) {
+      const inp = document.getElementById('verifyInput');
+      if (inp) { inp.value = route.code; if (typeof window.verifyCert === 'function') window.verifyCert(); }
+    }
+    return;
+  }
+  loadFragment(el, id, seq);
+}
+
+async function loadFragment(el, id, seq) {
+  el.innerHTML = '<div class="module-page"><p role="status">Loading\u2026</p></div>';
+  const r = await fetchHtml(fragmentPath(id), seq);
+  if (r.kind) { showFetchProblem(el, id, r, seq); return; }
+  el.innerHTML = r.html;
+  try { initChapterPage(id); } catch (e) { console.error(e); }
+  refreshIcons();
+  el.setAttribute('data-status', 'ready');
+}
+
+
+function setMenuOpen(open) {
+  const sb = document.getElementById('sidebar');
+  const btn = document.getElementById('menuBtn');
+  if (sb) sb.classList.toggle('open', !!open);
+  if (btn) {
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
+  }
+}
+
 function setupMenuBtn() {
-  document.getElementById('menuBtn').addEventListener('click', () => {
-    document.getElementById('sidebar').classList.toggle('open');
+  const btn = document.getElementById('menuBtn');
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    setMenuOpen(!document.getElementById('sidebar').classList.contains('open'));
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.getElementById('sidebar').classList.contains('open')) {
+      setMenuOpen(false);
+      btn.focus();
+    }
   });
 }
 
 function setupNav() {
-  document.querySelectorAll('#sidebarNav a').forEach(a => {
-    a.addEventListener('click', e => {
-      e.preventDefault();
-      navigate(a.dataset.page);
-      document.getElementById('sidebar').classList.remove('open');
+  const nav = document.getElementById('sidebarNav');
+  if (nav) nav.addEventListener('click', e => { if (e.target.closest('a')) setMenuOpen(false); });
+  const sel = document.getElementById('courseSelector');
+  if (sel) sel.addEventListener('change', () => navigate('course-' + sel.value));
+  // Dummy "#" links inside lesson fragments must not reset the route.
+  const content = document.getElementById('content');
+  if (content) content.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href="#"]');
+    if (a) e.preventDefault();
+  });
+}
+
+function onHashChange() {
+  const h = location.hash;
+  // Plain in-page anchors (e.g. #section) are not routes.
+  if (h && h !== '#' && !/^#\//.test(h) && !/^#verify(\/|$)/.test(h)) {
+    const t = document.getElementById(decodeURIComponent(h.slice(1)));
+    if (t) t.scrollIntoView();
+    return;
+  }
+  renderRoute();
+}
+
+function courseTrackables(course) {
+  const nav = document.getElementById('nav-' + course);
+  const ids = [];
+  if (!nav) return ids;
+  nav.querySelectorAll('a[data-page]').forEach(a => {
+    const p = a.dataset.page;
+    if (TRACKABLE_RE.test(p) && !ids.includes(p)) ids.push(p);
+  });
+  return ids;
+}
+window.courseTrackables = courseTrackables;
+
+function updateProgress() {
+  const ids = courseTrackables(state.course || savedCourse());
+  const done = ids.filter(i => state.progress[i]).length;
+  const pct = ids.length ? Math.round((done / ids.length) * 100) : 0;
+  const t = document.getElementById('progressText');
+  const b = document.getElementById('progressBar');
+  const w = document.getElementById('progressWrap');
+  if (t) t.textContent = pct + '%';
+  if (b) b.style.width = pct + '%';
+  if (w) w.setAttribute('aria-valuenow', String(pct));
+  if (t) t.title = done + ' of ' + ids.length + ' completed';
+}
+
+function ensureMarkComplete(chId) {
+  if (!TRACKABLE_RE.test(chId) || document.getElementById('markComplete')) return;
+  const root = document.getElementById('lesson') || document.querySelector('#content .tab-content') || document.querySelector('#content .module-page') || document.getElementById('content');
+  if (!root) return;
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'margin-top:2rem;text-align:center;';
+  wrap.innerHTML = '<button type="button" id="markComplete" class="hero-btn">Mark as complete</button>';
+  root.appendChild(wrap);
+}
+
+function appendBookCard(chId) {
+  if (!TRACKABLE_RE.test(chId)) return;
+  const root = document.getElementById('lesson') || document.querySelector('#content .tab-content') || document.querySelector('#content .module-page') || document.getElementById('content');
+  if (!root || root.querySelector('.book-card')) return;
+  const card = document.createElement('aside');
+  card.className = 'book-card';
+  card.setAttribute('aria-label', 'About the book');
+  card.innerHTML = '<img class="book-card-cover" src="img/book-cover.jpg" width="80" height="120" loading="lazy" alt="Cover of the book Artificial Intelligence for Biology: How Machines Learned to Read, and Rewrite, Life">' +
+    '<div class="book-card-body">' +
+    '<h3 class="book-card-title">Artificial Intelligence for Biology: How Machines Learned to Read, and Rewrite, Life</h3>' +
+    '<p class="book-card-author">by Aadil Rashid Bhat, PhD</p>' +
+    '<p class="book-card-text">A book about how machine learning is changing the way we read and rewrite biology.</p>' +
+    '<a class="book-card-btn" href="https://www.amazon.com/dp/B0HC7P65QM" target="_blank" rel="noopener">View on Amazon</a>' +
+    '</div>';
+  root.appendChild(card);
+}
+
+function initChapterPage(chId) {
+  document.querySelectorAll('#content .tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#content .tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('#content .tab-content').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      const target = document.getElementById(btn.dataset.tab);
+      if (target) target.classList.add('active');
     });
   });
-}
-
-function navigate(page) {
-  state.currentPage = page;
-  document.querySelectorAll('#sidebarNav a').forEach(a => {
-    a.classList.toggle('active', a.dataset.page === page);
-    if (a.dataset.page && state.progress[a.dataset.page]) {
-      if (!a.querySelector('.badge')) {
-        const b = document.createElement('span');
-        b.className = 'badge';
-        b.textContent = '✓';
-        a.appendChild(b);
-      }
-    }
-  });
-  const bc = document.getElementById('breadcrumb');
-  if (page === 'home') bc.innerHTML = 'Home';
-  else {
-    const ch = chapters.find(c => c.id === page);
-    bc.innerHTML = ch
-      ? `<a href="#" onclick="navigate('home');return false">Home</a> / <span>${ch.title}</span>`
-      : `<a href="#" onclick="navigate('home');return false">Home</a> / <span>${page.charAt(0).toUpperCase()+page.slice(1)}</span>`;
-  }
-  loadPage(page);
-  window.scrollTo(0, 0);
-}
-
-async function loadPage(page) {
-  const el = document.getElementById('content');
-  if (page === 'home') { renderHome(el); return; }
-  if (page === 'resources') { renderResources(el); return; }
-  if (page === 'stat-resources') { renderStatResources(el); return; }
-  if (page === 'stat-glossary') { renderStatGlossary(el); return; }
-  if (page === 'glossary') { renderGlossary(el); return; }
-  if (page === 'cheatsheets') { renderCheatSheets(el); return; }
-  if (page === 'exam') { loadExamPage(el); return; }
-  if (page === 'stat-exam') { loadStatExamPage(el); return; }
-  if (page.startsWith('cert-')) { loadCertPage(el, page.replace('cert-','')); return; }
-  if (page === 'verify') { renderVerify(el); return; }
-  try {
-    let chapterPath = `chapters/${page}.html`;
-    if (page.startsWith('stat')) chapterPath = `chapters/stats/${page}.html`;
-    if (page.startsWith('aiml')) chapterPath = `chapters/aiml/${page}.html`;
-    const resp = await fetch(chapterPath);
-    if (!resp.ok) throw new Error();
-    el.innerHTML = await resp.text();
-    initChapterPage(page);
-    lucide.createIcons();
-  } catch {
-    el.innerHTML = `<div class="module-page"><div class="module-header"><h1>Coming Soon</h1><p>This chapter is being written. Check back soon!</p></div></div>`;
+  document.querySelectorAll('#content .terminal').forEach(t => initTerminal(t));
+  document.querySelectorAll('#content .quiz-container').forEach(q => initQuiz(q, chId));
+  const forum = document.getElementById('forum');
+  if (forum) initForum(forum, chId);
+  ensureMarkComplete(chId);
+  appendBookCard(chId);
+  const completeBtn = document.getElementById('markComplete');
+  if (completeBtn) {
+    if (state.progress[chId]) { completeBtn.textContent = '\u2713 Completed'; completeBtn.style.opacity = '.7'; }
+    completeBtn.addEventListener('click', () => {
+      state.progress[chId] = 100;
+      lsSet('bsl_progress', JSON.stringify(state.progress));
+      completeBtn.textContent = '\u2713 Completed';
+      completeBtn.style.opacity = '.7';
+      updateProgress();
+      updateNavState(state.currentPage);
+    });
   }
 }
+
 
 function renderHome(el) {
-  const partColors = {'Foundations':'var(--accent)','Programming':'var(--purple)','Data & Formats':'var(--green)','Analysis':'var(--orange)'};
   let cards = chapters.map(ch => {
     const pct = state.progress[ch.id] || 0;
-    return `<div class="module-card" data-part="${ch.part}" onclick="navigate('${ch.id}')">
+    return `<div class="module-card" data-part="${ch.part}" role="link" tabindex="0" onclick="navigate('${ch.id}')">
       <div class="icon"><i data-lucide="${ch.icon}"></i></div>
       <h3>${ch.title}</h3>
       <p class="card-desc">${ch.desc}</p>
@@ -142,7 +477,7 @@ function renderHome(el) {
     <div class="hero">
       <div class="hero-deco"><canvas id="helixCanvas" width="200" height="60"></canvas></div>
       <h1>Welcome to <span class="brand-bio">BioSkills</span> <span class="brand-rest">Lab</span></h1>
-      <p>Learn bioinformatics from scratch through interactive lessons, a built-in Linux terminal simulator, and hands-on quizzes on real genomic data.</p>
+      <p>Three free courses on bioinformatics, statistics for biology and AI for genomics, with interactive lessons, a built-in Linux terminal simulator, quizzes and hands-on projects on real genomic data.</p>
       <div style="display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;margin-top:1.5rem;">
         <button class="hero-btn" onclick="navigate('ch1')"><i data-lucide="play" style="width:18px;height:18px;"></i> Start Learning</button>
         <button class="hero-btn" onclick="navigate('resources')" style="background:var(--bg-card);color:var(--text);border:1px solid var(--border);"><i data-lucide="library" style="width:18px;height:18px;"></i> Resources</button>
@@ -156,17 +491,17 @@ function renderHome(el) {
         <p style="font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--accent);margin-bottom:.25rem;">New Book</p>
         <h3 style="font-size:1.05rem;margin-bottom:.25rem;">Artificial Intelligence for Biology</h3>
         <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:.75rem;"><em>How Machines Learned to Read, and Rewrite, Life</em> — by Aadil Rashid Bhat, PhD</p>
-        <a href="https://www.amazon.com/dp/B0HC7P65QM" target="_blank" style="display:inline-flex;align-items:center;gap:.4rem;padding:.5rem 1.1rem;background:var(--accent);color:#0f172a;border-radius:8px;font-weight:600;font-size:.82rem;text-decoration:none;"><i data-lucide="shopping-cart" style="width:14px;height:14px;"></i> Buy on Amazon</a>
+        <a href="https://www.amazon.com/dp/B0HC7P65QM" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:.4rem;padding:.5rem 1.1rem;background:var(--accent);color:#0f172a;border-radius:8px;font-weight:600;font-size:.82rem;text-decoration:none;"><i data-lucide="shopping-cart" style="width:14px;height:14px;"></i> Buy on Amazon</a>
       </div>
     </div>
 
     <!-- STATS BAR -->
     <div style="display:flex;justify-content:center;gap:2rem;flex-wrap:wrap;margin-bottom:2rem;padding:1rem 0;border-bottom:1px solid var(--border);">
-      <div style="display:flex;align-items:center;gap:.5rem;"><span style="font-size:1.5rem;font-weight:800;color:var(--accent);">14</span><span style="font-size:.8rem;color:var(--text-muted);">Chapters</span></div>
+      <div style="display:flex;align-items:center;gap:.5rem;"><span style="font-size:1.5rem;font-weight:800;color:var(--accent);">44</span><span style="font-size:.8rem;color:var(--text-muted);">Chapters</span></div>
       <div style="width:1px;background:var(--border);"></div>
-      <div style="display:flex;align-items:center;gap:.5rem;"><span style="font-size:1.5rem;font-weight:800;color:var(--purple);">150+</span><span style="font-size:.8rem;color:var(--text-muted);">Quizzes</span></div>
+      <div style="display:flex;align-items:center;gap:.5rem;"><span style="font-size:1.5rem;font-weight:800;color:var(--purple);">303</span><span style="font-size:.8rem;color:var(--text-muted);">Quiz questions</span></div>
       <div style="width:1px;background:var(--border);"></div>
-      <div style="display:flex;align-items:center;gap:.5rem;"><span style="font-size:1.5rem;font-weight:800;color:var(--green);">3</span><span style="font-size:.8rem;color:var(--text-muted);">Projects</span></div>
+      <div style="display:flex;align-items:center;gap:.5rem;"><span style="font-size:1.5rem;font-weight:800;color:var(--green);">6</span><span style="font-size:.8rem;color:var(--text-muted);">Projects</span></div>
       <div style="width:1px;background:var(--border);"></div>
       <div style="display:flex;align-items:center;gap:.5rem;"><span style="font-size:1.5rem;font-weight:800;color:var(--orange);">Free</span><span style="font-size:.8rem;color:var(--text-muted);">Forever</span></div>
     </div>
@@ -187,48 +522,48 @@ function renderHome(el) {
 
     <h2 style="margin-bottom:1rem;font-size:1.2rem;display:flex;align-items:center;gap:.5rem;"><i data-lucide="layers" style="width:20px;height:20px;color:var(--accent);"></i> Courses</h2>
     <div class="modules-grid" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr));margin-bottom:2rem;">
-      <div class="module-card" data-part="Foundations" onclick="document.getElementById('courseSelector').value='bioinfo';document.getElementById('courseSelector').dispatchEvent(new Event('change'));navigate('ch1');" style="border-left:3px solid var(--accent);">
+      <div class="module-card" data-part="Foundations" role="link" tabindex="0" onclick="navigate('course-bioinfo')" style="border-left:3px solid var(--accent);">
         <div class="icon"><i data-lucide="dna"></i></div>
         <h3>Bioinformatics Data Skills</h3>
-        <p class="card-desc">Unix, Python, R, file formats, alignment, RNA-Seq, variant calling, reproducible pipelines.</p>
+        <p class="card-desc">Unix, Python, R, file formats, alignment, RNA-Seq, variant calling and reproducible pipelines.</p>
         <div style="margin-top:auto;display:flex;gap:.5rem;flex-wrap:wrap;">
-          <span class="tag">14 Chapters</span><span class="tag">3 Projects</span><span class="tag">150+ Quizzes</span>
+          <span class="tag">14 Chapters</span><span class="tag">4 Projects</span><span class="tag">Exam &amp; certificate</span>
         </div>
       </div>
-      <div class="module-card" data-part="Programming" onclick="document.getElementById('courseSelector').value='stats';document.getElementById('courseSelector').dispatchEvent(new Event('change'));navigate('stat1');" style="border-left:3px solid var(--purple);">
+      <div class="module-card" data-part="Programming" role="link" tabindex="0" onclick="navigate('course-stats')" style="border-left:3px solid var(--purple);">
         <div class="icon"><i data-lucide="bar-chart-3"></i></div>
         <h3>Statistics for Biology</h3>
-        <p class="card-desc">Distributions, confidence intervals, p-values, regression, PCA, experimental design. No heavy math.</p>
+        <p class="card-desc">Distributions, confidence intervals, p-values, regression, PCA and experimental design. No heavy math.</p>
         <div style="margin-top:auto;display:flex;gap:.5rem;flex-wrap:wrap;">
-          <span class="tag">15 Chapters</span><span class="tag">1 Project</span><span class="tag">Complete</span>
+          <span class="tag">15 Chapters</span><span class="tag">1 Project</span><span class="tag">Exam &amp; certificate</span>
         </div>
       </div>
-      <div class="module-card" style="border-left:3px solid var(--green);opacity:.6;cursor:default;" onmouseover="" onclick="">
+      <div class="module-card" data-part="Data & Formats" role="link" tabindex="0" onclick="navigate('course-aiml')" style="border-left:3px solid var(--green);">
         <div class="icon"><i data-lucide="cpu"></i></div>
         <h3>AI/ML for Genomics</h3>
-        <p class="card-desc">Classification, clustering, neural networks, single-cell analysis, protein structure prediction.</p>
+        <p class="card-desc">Classifiers, neural networks, VAEs, single-cell models, DNA language models and AlphaGenome, ending with a capstone.</p>
         <div style="margin-top:auto;display:flex;gap:.5rem;flex-wrap:wrap;">
-          <span class="tag">Coming Soon</span>
+          <span class="tag">15 Chapters</span><span class="tag">1 Capstone</span><span class="tag">No exam</span>
         </div>
       </div>
     </div>
 
-    <div class="section-toggle" onclick="toggleSection('bio-chapters')">
+    <div class="section-toggle" role="button" tabindex="0" aria-controls="bio-chapters" aria-expanded="true" onclick="toggleSection('bio-chapters')">
       <h2 style="margin:0;font-size:1rem;display:flex;align-items:center;gap:.5rem;"><i data-lucide="layers" style="width:16px;height:16px;color:var(--accent);"></i> Bioinformatics Chapters</h2>
       <i data-lucide="chevron-down" class="toggle-icon open" style="width:16px;height:16px;color:var(--text-muted);"></i>
     </div>
     <div class="section-body" id="bio-chapters" style="max-height:9999px;opacity:1;">
       <div class="modules-grid" style="padding-top:.75rem;">${cards}</div>
     </div>
-    <div class="section-toggle" onclick="toggleSection('quick-access')">
+    <div class="section-toggle" role="button" tabindex="0" aria-controls="quick-access" aria-expanded="false" onclick="toggleSection('quick-access')">
       <h2 style="margin:0;font-size:1rem;display:flex;align-items:center;gap:.5rem;"><i data-lucide="bookmark" style="width:16px;height:16px;color:var(--accent);"></i> Quick Access</h2>
       <i data-lucide="chevron-down" class="toggle-icon" style="width:16px;height:16px;color:var(--text-muted);"></i>
     </div>
     <div class="section-body collapsed" id="quick-access" style="max-height:0;">
       <div class="modules-grid" style="padding-top:.75rem;">
-        <div class="module-card" onclick="navigate('resources')"><div class="icon"><i data-lucide="library"></i></div><h3>Resource Library</h3><p class="card-desc">Curated books, courses, databases, tools.</p></div>
-        <div class="module-card" onclick="navigate('glossary')"><div class="icon"><i data-lucide="scroll-text"></i></div><h3>Glossary</h3><p class="card-desc">50+ searchable bioinformatics terms.</p></div>
-        <div class="module-card" onclick="navigate('cheatsheets')"><div class="icon"><i data-lucide="clipboard-list"></i></div><h3>Cheat Sheets</h3><p class="card-desc">Unix, samtools, R, Python quick refs.</p></div>
+        <div class="module-card" role="link" tabindex="0" onclick="navigate('resources')"><div class="icon"><i data-lucide="library"></i></div><h3>Resource Library</h3><p class="card-desc">Curated books, courses, databases, tools.</p></div>
+        <div class="module-card" role="link" tabindex="0" onclick="navigate('glossary')"><div class="icon"><i data-lucide="scroll-text"></i></div><h3>Glossary</h3><p class="card-desc">50+ searchable bioinformatics terms.</p></div>
+        <div class="module-card" role="link" tabindex="0" onclick="navigate('cheatsheets')"><div class="icon"><i data-lucide="clipboard-list"></i></div><h3>Cheat Sheets</h3><p class="card-desc">Unix, samtools, R, Python quick refs.</p></div>
       </div>
     </div>
 
@@ -244,7 +579,7 @@ function renderHome(el) {
       <p style="color:var(--text-muted);font-size:.7rem;margin-top:.5rem;">No spam. Unsubscribe anytime.</p>
     </div>
 
-    <div class="section-toggle" onclick="toggleSection('learning-outcomes')" style="margin-top:2rem;">
+    <div class="section-toggle" role="button" tabindex="0" aria-controls="learning-outcomes" aria-expanded="false" onclick="toggleSection('learning-outcomes')" style="margin-top:2rem;">
       <h2 style="margin:0;font-size:1rem;display:flex;align-items:center;gap:.5rem;"><i data-lucide="target" style="width:16px;height:16px;color:var(--green);"></i> What You Will Learn</h2>
       <i data-lucide="chevron-down" class="toggle-icon" style="width:16px;height:16px;color:var(--text-muted);"></i>
     </div>
@@ -261,7 +596,7 @@ function renderHome(el) {
       </div>
     </div>
 
-    <div class="section-toggle" onclick="toggleSection('roadmap')" style="margin-top:2rem;">
+    <div class="section-toggle" role="button" tabindex="0" aria-controls="roadmap" aria-expanded="false" onclick="toggleSection('roadmap')" style="margin-top:2rem;">
       <h2 style="margin:0;font-size:1rem;display:flex;align-items:center;gap:.5rem;"><i data-lucide="map" style="width:16px;height:16px;color:var(--accent);"></i> Learning Roadmap</h2>
       <i data-lucide="chevron-down" class="toggle-icon" style="width:16px;height:16px;color:var(--text-muted);"></i>
     </div>
@@ -277,7 +612,7 @@ function renderHome(el) {
       </div>
     </div>
 
-    <div class="section-toggle" onclick="toggleSection('mistakes')" style="margin-top:2rem;">
+    <div class="section-toggle" role="button" tabindex="0" aria-controls="mistakes" aria-expanded="false" onclick="toggleSection('mistakes')" style="margin-top:2rem;">
       <h2 style="margin:0;font-size:1rem;display:flex;align-items:center;gap:.5rem;"><i data-lucide="alert-triangle" style="width:16px;height:16px;color:var(--orange);"></i> Common Beginner Mistakes</h2>
       <i data-lucide="chevron-down" class="toggle-icon" style="width:16px;height:16px;color:var(--text-muted);"></i>
     </div>
@@ -300,49 +635,16 @@ function renderHome(el) {
       <div style="flex:1;min-width:200px;">
         <h3 style="font-size:1rem;margin-bottom:.25rem;">Built by Aadil Rashid Bhat, PhD</h3>
         <p style="font-size:.85rem;color:var(--text-muted);margin-bottom:.5rem;">Bioinformatics developer and educator. Passionate about making genomics accessible to everyone.</p>
-        <div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:center;"><a href="mailto:contact@bioskillslab.dev" style="font-size:.8rem;display:flex;align-items:center;gap:.3rem;"><i data-lucide="mail" style="width:14px;height:14px;"></i> contact@bioskillslab.dev</a><a href="https://www.linkedin.com/in/aadil-bhat-phd-ba212b12a/" target="_blank" style="font-size:.8rem;display:flex;align-items:center;gap:.3rem;color:var(--accent);"><i data-lucide="linkedin" style="width:14px;height:14px;"></i> LinkedIn</a><a href="https://razorpay.me/@bioskillslab" target="_blank" style="font-size:.8rem;display:flex;align-items:center;gap:.3rem;color:var(--orange);"><i data-lucide="coffee" style="width:14px;height:14px;"></i> Support this project</a></div>
+        <div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:center;"><a href="mailto:contact@bioskillslab.dev" style="font-size:.8rem;display:flex;align-items:center;gap:.3rem;"><i data-lucide="mail" style="width:14px;height:14px;"></i> contact@bioskillslab.dev</a><a href="https://www.linkedin.com/in/aadil-bhat-phd-ba212b12a/" target="_blank" rel="noopener" style="font-size:.8rem;display:flex;align-items:center;gap:.3rem;color:var(--accent);"><i data-lucide="external-link" style="width:14px;height:14px;"></i> LinkedIn</a><a href="https://razorpay.me/@bioskillslab" target="_blank" rel="noopener" style="font-size:.8rem;display:flex;align-items:center;gap:.3rem;color:var(--orange);"><i data-lucide="coffee" style="width:14px;height:14px;"></i> Support this project</a></div>
       </div>
     </div>
   `;
-  lucide.createIcons();
+  refreshIcons();
   // Init homepage terminal
   document.querySelectorAll('#content .terminal').forEach(t => {
     if (!t.dataset.init) { initTerminal(t); t.dataset.init = 'true'; }
   });
   setTimeout(initHelixCanvas, 50);
-}
-
-function initChapterPage(chId) {
-  document.querySelectorAll('.tab-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-      btn.classList.add('active');
-      document.getElementById(btn.dataset.tab).classList.add('active');
-    });
-  });
-  document.querySelectorAll('.terminal').forEach(t => initTerminal(t));
-  document.querySelectorAll('.quiz-container').forEach(q => initQuiz(q, chId));
-  const forum = document.getElementById('forum');
-  if (forum) initForum(forum, chId);
-  const completeBtn = document.getElementById('markComplete');
-  if (completeBtn) {
-    if (state.progress[chId]) { completeBtn.textContent = '✓ Completed'; completeBtn.style.opacity = '.7'; }
-    completeBtn.addEventListener('click', () => {
-      state.progress[chId] = 100;
-      localStorage.setItem('bsl_progress', JSON.stringify(state.progress));
-      completeBtn.textContent = '✓ Completed';
-      completeBtn.style.opacity = '.7';
-      updateProgress();
-    });
-  }
-}
-
-function updateProgress() {
-  const done = chapters.filter(c => state.progress[c.id]).length;
-  const pct = Math.round((done / chapters.length) * 100);
-  document.getElementById('progressText').textContent = pct + '%';
-  document.getElementById('progressBar').style.width = pct + '%';
 }
 
 function renderResources(el) {
@@ -361,21 +663,21 @@ function renderResources(el) {
   </ul>
   <h2>Online Courses</h2>
   <ul>
-    <li><a href="https://www.coursera.org/specializations/genomic-data-science" target="_blank">Genomic Data Science Specialization</a> — Johns Hopkins / Coursera</li>
-    <li><a href="https://rosalind.info" target="_blank">Rosalind</a> — Learn bioinformatics through problem solving</li>
-    <li><a href="https://sandbox.bio" target="_blank">sandbox.bio</a> — Interactive bioinformatics tutorials in browser</li>
-    <li><a href="https://www.edx.org/learn/bioinformatics" target="_blank">edX Bioinformatics courses</a></li>
-    <li><a href="https://training.galaxyproject.org" target="_blank">Galaxy Training Network</a> — Free tutorials</li>
-    <li><a href="https://www.bioinformatics.org/wiki/Main_Page" target="_blank">Bioinformatics.org</a> — Community wiki</li>
+    <li><a href="https://www.coursera.org/specializations/genomic-data-science" target="_blank" rel="noopener">Genomic Data Science Specialization</a> — Johns Hopkins / Coursera</li>
+    <li><a href="https://rosalind.info" target="_blank" rel="noopener">Rosalind</a> — Learn bioinformatics through problem solving</li>
+    <li><a href="https://sandbox.bio" target="_blank" rel="noopener">sandbox.bio</a> — Interactive bioinformatics tutorials in browser</li>
+    <li><a href="https://www.edx.org/learn/bioinformatics" target="_blank" rel="noopener">edX Bioinformatics courses</a></li>
+    <li><a href="https://training.galaxyproject.org" target="_blank" rel="noopener">Galaxy Training Network</a> — Free tutorials</li>
+    <li><a href="https://www.bioinformatics.org/wiki/Main_Page" target="_blank" rel="noopener">Bioinformatics.org</a> — Community wiki</li>
   </ul>
   <h2>Key Databases</h2>
   <ul>
-    <li><a href="https://www.ncbi.nlm.nih.gov/" target="_blank">NCBI</a> — GenBank, PubMed, SRA, GEO</li>
-    <li><a href="https://www.uniprot.org/" target="_blank">UniProt</a> — Protein sequences &amp; annotation</li>
-    <li><a href="https://www.ensembl.org/" target="_blank">Ensembl</a> — Genome browser &amp; annotation</li>
-    <li><a href="https://genome.ucsc.edu/" target="_blank">UCSC Genome Browser</a></li>
-    <li><a href="https://www.ebi.ac.uk/" target="_blank">EMBL-EBI</a> — European bioinformatics hub</li>
-    <li><a href="https://www.rcsb.org/" target="_blank">PDB</a> — Protein 3D structures</li>
+    <li><a href="https://www.ncbi.nlm.nih.gov/" target="_blank" rel="noopener">NCBI</a> — GenBank, PubMed, SRA, GEO</li>
+    <li><a href="https://www.uniprot.org/" target="_blank" rel="noopener">UniProt</a> — Protein sequences &amp; annotation</li>
+    <li><a href="https://www.ensembl.org/" target="_blank" rel="noopener">Ensembl</a> — Genome browser &amp; annotation</li>
+    <li><a href="https://genome.ucsc.edu/" target="_blank" rel="noopener">UCSC Genome Browser</a></li>
+    <li><a href="https://www.ebi.ac.uk/" target="_blank" rel="noopener">EMBL-EBI</a> — European bioinformatics hub</li>
+    <li><a href="https://www.rcsb.org/" target="_blank" rel="noopener">PDB</a> — Protein 3D structures</li>
   </ul>
   <h2>Essential Tools</h2>
   <ul>
@@ -392,12 +694,12 @@ function renderResources(el) {
   </ul>
   <h2>Communities</h2>
   <ul>
-    <li><a href="https://www.biostars.org/" target="_blank">Biostars</a> — Q&amp;A forum</li>
-    <li><a href="https://www.seqanswers.com/" target="_blank">SEQanswers</a> — Sequencing community</li>
-    <li><a href="https://www.reddit.com/r/bioinformatics/" target="_blank">r/bioinformatics</a> — Reddit community</li>
+    <li><a href="https://www.biostars.org/" target="_blank" rel="noopener">Biostars</a> — Q&amp;A forum</li>
+    <li><a href="https://www.seqanswers.com/" target="_blank" rel="noopener">SEQanswers</a> — Sequencing community</li>
+    <li><a href="https://www.reddit.com/r/bioinformatics/" target="_blank" rel="noopener">r/bioinformatics</a> — Reddit community</li>
   </ul>
   </div></div>`;
-  lucide.createIcons();
+  refreshIcons();
 }
 
 function renderGlossary(el) {
@@ -463,7 +765,7 @@ function renderGlossary(el) {
       r.style.display = r.textContent.toLowerCase().includes(q) ? '' : 'none';
     });
   });
-  lucide.createIcons();
+  refreshIcons();
 }
 
 function renderCheatSheets(el) {
@@ -584,62 +886,22 @@ read1  0  chr1  100  60  50M  *  0  0  ATCG...  IIII...
 #CHROM  POS  ID  REF  ALT  QUAL  FILTER  INFO
 chr1    12345  .  A    G    99    PASS    DP=30</code></pre>
   </div></div>`;
-  lucide.createIcons();
+  refreshIcons();
 }
 
 
-// Email capture via Formspree
-function captureEmail() {
-  const input = document.getElementById('emailCapture');
-  const msg = document.getElementById('emailMsg');
-  if (!input || !msg) return;
-  const email = input.value.trim();
-  if (!email || !email.includes('@')) {
-    msg.innerHTML = '<span style="color:var(--red)">Please enter a valid email.</span>';
-    return;
-  }
-  msg.innerHTML = '<span style="color:var(--text-muted)">Subscribing...</span>';
-  fetch('https://formspree.io/f/xyzdobbo', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: email })
-  }).then(r => {
-    if (r.ok) {
-      msg.innerHTML = '<span style="color:var(--green)">✓ Subscribed! We\'ll keep you posted.</span>';
-      input.value = '';
-    } else {
-      msg.innerHTML = '<span style="color:var(--red)">Something went wrong. Try again.</span>';
-    }
-  }).catch(() => {
-    msg.innerHTML = '<span style="color:var(--red)">Network error. Try again.</span>';
-  });
-}
-window.captureEmail = captureEmail;
-
-// Re-init terminals and helix after home page renders
-const origNavigate = navigate;
-const _patchedNav = navigate;
-document.addEventListener('click', () => {
-  setTimeout(() => {
-    document.querySelectorAll('#content .terminal').forEach(t => {
-      if (!t.dataset.init) {
-        initTerminal(t);
-        t.dataset.init = 'true';
-      }
-    });
-    initHelixCanvas();
-  }, 100);
-});
-
+let helixRaf = 0;
 function initHelixCanvas() {
   const c = document.getElementById('helixCanvas');
-  if (!c || c.dataset.init) return;
-  c.dataset.init = 'true';
+  if (helixRaf) { cancelAnimationFrame(helixRaf); helixRaf = 0; }
+  if (!c || !c.getContext) return;
   const ctx = c.getContext('2d');
   const W = c.width, H = c.height, mid = H / 2, amp = 18;
+  const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   let t = 0;
   const colors = ['#38bdf8','#4ade80','#a78bfa'];
   function draw() {
+    if (!c.isConnected) { helixRaf = 0; return; } // the home page was replaced: stop the loop
     ctx.clearRect(0, 0, W, H);
     const pts1 = [], pts2 = [];
     for (let x = 0; x < W; x += 2) {
@@ -670,44 +932,31 @@ function initHelixCanvas() {
     }
     ctx.globalAlpha = 1;
     t += 0.02;
-    requestAnimationFrame(draw);
+    if (!reduce) helixRaf = requestAnimationFrame(draw); // reduced motion: draw one still frame
   }
   draw();
 }
 
 
-// Course switcher
-document.addEventListener('DOMContentLoaded', () => {
-  const sel = document.getElementById('courseSelector');
-  if (sel) {
-    sel.addEventListener('change', () => {
-      const course = sel.value;
-      document.getElementById('nav-bioinfo').style.display = course === 'bioinfo' ? '' : 'none';
-      document.getElementById('nav-stats').style.display = course === 'stats' ? '' : 'none';
-      document.getElementById('nav-aiml').style.display = course === 'aiml' ? '' : 'none';
-      navigate(course === 'aiml' ? 'aiml1' : 'home');
-    });
-  }
-});
-
 // Collapsible homepage sections
 window.toggleSection = function(id) {
   const body = document.getElementById(id);
-  const toggle = body.previousElementSibling;
   if (!body) return;
+  const toggle = body.previousElementSibling;
   const isCollapsed = body.classList.contains('collapsed');
   if (isCollapsed) {
     body.classList.remove('collapsed');
     body.style.maxHeight = body.scrollHeight + 'px';
     body.style.opacity = '1';
-    toggle.classList.add('open');
+    if (toggle) { toggle.classList.add('open'); toggle.setAttribute('aria-expanded', 'true'); }
   } else {
     body.style.maxHeight = '0';
     body.style.opacity = '0';
-    toggle.classList.remove('open');
+    if (toggle) { toggle.classList.remove('open'); toggle.setAttribute('aria-expanded', 'false'); }
     setTimeout(() => body.classList.add('collapsed'), 400);
   }
 };
+
 
 function renderStatResources(el) {
   el.innerHTML = `<div class="module-page"><div class="module-header"><h1><i data-lucide="library" style="width:28px;height:28px;display:inline;vertical-align:middle;margin-right:.5rem;"></i> Statistics Resources</h1></div>
@@ -722,10 +971,10 @@ function renderStatResources(el) {
   </ul>
   <h2>Online Courses</h2>
   <ul>
-    <li><a href="https://www.coursera.org/learn/statistical-inference" target="_blank">Statistical Inference</a> — Johns Hopkins / Coursera</li>
-    <li><a href="https://www.edx.org/course/statistics-and-r" target="_blank">Statistics and R</a> — HarvardX / edX — Free</li>
-    <li><a href="https://www.statlearning.com/" target="_blank">ISLR Course</a> — Free videos from the book authors</li>
-    <li><a href="https://seeing-theory.brown.edu/" target="_blank">Seeing Theory</a> — Beautiful visual introduction to probability and statistics</li>
+    <li><a href="https://www.coursera.org/learn/statistical-inference" target="_blank" rel="noopener">Statistical Inference</a> — Johns Hopkins / Coursera</li>
+    <li><a href="https://www.edx.org/course/statistics-and-r" target="_blank" rel="noopener">Statistics and R</a> — HarvardX / edX — Free</li>
+    <li><a href="https://www.statlearning.com/" target="_blank" rel="noopener">ISLR Course</a> — Free videos from the book authors</li>
+    <li><a href="https://seeing-theory.brown.edu/" target="_blank" rel="noopener">Seeing Theory</a> — Beautiful visual introduction to probability and statistics</li>
   </ul>
   <h2>Key Papers to Read</h2>
   <ul>
@@ -746,7 +995,7 @@ function renderStatResources(el) {
     <li><strong>RNASeqPower</strong> — Power analysis for RNA-Seq</li>
   </ul>
   </div></div>`;
-  lucide.createIcons();
+  refreshIcons();
 }
 
 function renderStatGlossary(el) {
@@ -812,14 +1061,14 @@ function renderStatGlossary(el) {
       r.style.display = r.textContent.toLowerCase().includes(q) ? '' : 'none';
     });
   });
-  lucide.createIcons();
+  refreshIcons();
 }
 
 // ── AUTH STATE ──────────────────────────────────────────────
 window.currentUser = null;
-fetch('/api/session.php').then(r=>r.json()).then(s => {
-  if (s.loggedIn) { window.currentUser = s; updateUserUI(); }
-});
+fetch('/api/session.php').then(r => r.json()).then(s => {
+  if (s && s.loggedIn) { window.currentUser = s; updateUserUI(); }
+}).catch(() => { /* backend unreachable: stay logged out */ });
 
 function updateUserUI() {
   const tb = document.querySelector('.topbar-right');
@@ -828,66 +1077,120 @@ function updateUserUI() {
     const badge = document.createElement('div');
     badge.id = 'userBadge';
     badge.style.cssText = 'display:flex;align-items:center;gap:.5rem;font-size:.8rem;';
-    badge.innerHTML = `<span style="color:var(--text-muted);">${window.currentUser.display_name}</span><button onclick="logoutUser()" style="padding:.3rem .75rem;background:var(--bg-card);border:1px solid var(--border);border-radius:6px;color:var(--text-muted);cursor:pointer;font-size:.75rem;">Logout</button>`;
+    badge.innerHTML = `<span style="color:var(--text-muted);">${escapeHtml(window.currentUser.display_name)}</span><button type="button" onclick="logoutUser()" style="padding:.3rem .75rem;background:var(--bg-card);border:1px solid var(--border);border-radius:6px;color:var(--text-muted);cursor:pointer;font-size:.75rem;">Logout</button>`;
     tb.insertBefore(badge, tb.firstChild);
   }
 }
 
 function logoutUser() {
-  fetch('/api/logout.php').then(() => { window.currentUser = null; const b = document.getElementById('userBadge'); if(b) b.remove(); });
+  fetch('/api/logout.php').then(() => {
+    window.currentUser = null;
+    const b = document.getElementById('userBadge');
+    if (b) b.remove();
+  }).catch(() => { /* still logged in: nothing changed */ });
 }
 
 // ── AUTH MODAL ──────────────────────────────────────────────
 let authCallback = null;
+let authLastFocus = null;
+let authLocked = false; // true while the recovery phrase is on screen
+const AUTH_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+const AUTH_INPUT_STYLE = 'width:100%;padding:.65rem 1rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.9rem;box-sizing:border-box;margin-bottom:.75rem;';
+const AUTH_LABEL_STYLE = 'display:block;font-size:.8rem;color:var(--text-muted);margin-bottom:.25rem;';
+const AUTH_BTN_STYLE = 'width:100%;padding:.7rem;background:var(--accent);color:#0f172a;border:none;border-radius:8px;font-weight:600;cursor:pointer;margin-bottom:.75rem;';
+
+function authIsOpen() {
+  const m = document.getElementById('authModal');
+  return !!m && m.style.display === 'flex';
+}
 
 window.showAuthModal = function(mode, callback) {
-  authCallback = callback;
+  authCallback = callback || null;
   const modal = document.getElementById('authModal');
+  if (!modal) return;
+  if (!authIsOpen()) authLastFocus = document.activeElement;
+  authLocked = false;
   modal.style.display = 'flex';
   renderAuthForm(mode);
 };
 
 window.closeAuthModal = function() {
-  document.getElementById('authModal').style.display = 'none';
+  const modal = document.getElementById('authModal');
+  if (!modal || !authIsOpen()) return;
+  modal.style.display = 'none';
+  authLocked = false;
+  const back = authLastFocus;
+  authLastFocus = null;
+  if (back && back.isConnected && back.focus) { try { back.focus(); } catch (e) { /* ignore */ } }
+  else { const c = document.getElementById('content'); if (c) { try { c.focus({ preventScroll: true }); } catch (e) { /* ignore */ } } }
 };
+
+function setupAuthModal() {
+  const modal = document.getElementById('authModal');
+  if (!modal) return;
+  modal.addEventListener('mousedown', e => { if (e.target === modal && !authLocked) closeAuthModal(); });
+  modal.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); if (!authLocked) closeAuthModal(); return; }
+    if (e.key !== 'Tab') return;
+    const items = Array.from(modal.querySelectorAll(AUTH_FOCUSABLE)).filter(n => n.offsetParent !== null);
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1], cur = document.activeElement;
+    if (e.shiftKey && (cur === first || !modal.contains(cur))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (cur === last || !modal.contains(cur))) { e.preventDefault(); first.focus(); }
+  });
+}
+
+function authMsg(text, kind) {
+  const m = document.getElementById('auth-msg');
+  if (!m) return;
+  m.textContent = text;
+  m.style.color = kind === 'red' ? 'var(--red)' : kind === 'green' ? 'var(--green)' : 'var(--text-muted)';
+}
+
+function authBusy(busy) {
+  const b = document.getElementById('authSubmit');
+  if (b) { b.disabled = !!busy; b.style.opacity = busy ? '.6' : ''; }
+}
 
 function renderAuthForm(mode) {
   const c = document.getElementById('authModalContent');
-  if (mode === 'login') {
-    c.innerHTML = `
-      <h3 style="margin-bottom:1.5rem;">Login</h3>
-      <input id="auth-user" type="text" placeholder="Username" style="width:100%;padding:.65rem 1rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.9rem;box-sizing:border-box;margin-bottom:.75rem;">
-      <input id="auth-pass" type="password" placeholder="Password" style="width:100%;padding:.65rem 1rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.9rem;box-sizing:border-box;margin-bottom:.75rem;">
-      <span id="auth-msg" style="font-size:.85rem;display:block;margin-bottom:.75rem;min-height:1.2em;"></span>
-      <button onclick="submitLogin()" style="width:100%;padding:.7rem;background:var(--accent);color:#0f172a;border:none;border-radius:8px;font-weight:600;cursor:pointer;margin-bottom:.75rem;">Login</button>
-      <p style="text-align:center;font-size:.85rem;color:var(--text-muted);">No account? <a href="#" onclick="renderAuthForm('register');return false;" style="color:var(--accent);">Register</a></p>`;
-  } else {
-    c.innerHTML = `
-      <h3 style="margin-bottom:1.5rem;">Create Account</h3>
-      <input id="auth-user" type="text" placeholder="Username (letters, numbers, _)" style="width:100%;padding:.65rem 1rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.9rem;box-sizing:border-box;margin-bottom:.75rem;">
-      <input id="auth-display" type="text" placeholder="Full name (appears on certificate)" style="width:100%;padding:.65rem 1rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.9rem;box-sizing:border-box;margin-bottom:.75rem;">
-      <input id="auth-pass" type="password" placeholder="Password (min 8 characters)" style="width:100%;padding:.65rem 1rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.9rem;box-sizing:border-box;margin-bottom:.75rem;">
-      <input id="auth-email" type="email" placeholder="Email (optional — for password recovery)" style="width:100%;padding:.65rem 1rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.9rem;box-sizing:border-box;margin-bottom:.75rem;">
-      <span id="auth-msg" style="font-size:.85rem;display:block;margin-bottom:.75rem;min-height:1.2em;"></span>
-      <button onclick="submitRegister()" style="width:100%;padding:.7rem;background:var(--accent);color:#0f172a;border:none;border-radius:8px;font-weight:600;cursor:pointer;margin-bottom:.75rem;">Create Account</button>
-      <p style="text-align:center;font-size:.85rem;color:var(--text-muted);">Have an account? <a href="#" onclick="renderAuthForm('login');return false;" style="color:var(--accent);">Login</a></p>`;
-  }
+  const modal = document.getElementById('authModal');
+  if (!c) return;
+  const login = mode === 'login';
+  if (modal) modal.setAttribute('aria-label', login ? 'Log in' : 'Create account');
+  const field = (id, label, type, ph, ac) => `<label for="${id}" style="${AUTH_LABEL_STYLE}">${label}</label><input id="${id}" name="${id}" type="${type}" placeholder="${ph}" autocomplete="${ac}" style="${AUTH_INPUT_STYLE}">`;
+  c.innerHTML = `<form id="authForm" novalidate>
+      <h3 id="authTitle" style="margin-bottom:1.25rem;">${login ? 'Login' : 'Create Account'}</h3>
+      ${field('auth-user', 'Username', 'text', login ? 'Username' : 'Letters, numbers, _', 'username')}
+      ${login ? '' : field('auth-display', 'Full name (appears on the certificate)', 'text', 'Full name', 'name')}
+      ${field('auth-pass', 'Password', 'password', login ? 'Password' : 'At least 8 characters', login ? 'current-password' : 'new-password')}
+      ${login ? '' : field('auth-email', 'Email (optional, for password recovery)', 'email', 'you@example.com', 'email')}
+      <span id="auth-msg" role="status" aria-live="polite" style="font-size:.85rem;display:block;margin-bottom:.75rem;min-height:1.2em;"></span>
+      <button type="submit" id="authSubmit" style="${AUTH_BTN_STYLE}">${login ? 'Login' : 'Create Account'}</button>
+      <p style="text-align:center;font-size:.85rem;color:var(--text-muted);">${login ? 'No account?' : 'Have an account?'} <a href="#" id="authSwitch" style="color:var(--accent);">${login ? 'Register' : 'Login'}</a></p>
+    </form>`;
+  document.getElementById('authForm').addEventListener('submit', e => { e.preventDefault(); if (login) window.submitLogin(); else window.submitRegister(); });
+  document.getElementById('authSwitch').addEventListener('click', e => { e.preventDefault(); renderAuthForm(login ? 'register' : 'login'); });
+  const first = document.getElementById('auth-user');
+  if (first) first.focus();
 }
 
 window.submitLogin = function() {
   const user = document.getElementById('auth-user').value.trim();
   const pass = document.getElementById('auth-pass').value;
-  const msg  = document.getElementById('auth-msg');
-  if (!user || !pass) { msg.innerHTML = '<span style="color:var(--red)">Fill in all fields.</span>'; return; }
-  msg.innerHTML = '<span style="color:var(--text-muted)">Logging in...</span>';
+  if (!user || !pass) { authMsg('Fill in all fields.', 'red'); return; }
+  authMsg('Logging in...', 'muted');
+  authBusy(true);
   fetch('/api/login.php', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username:user, password:pass}) })
-    .then(r=>r.json()).then(res => {
-      if (res.success) {
+    .then(r => r.json()).then(res => {
+      authBusy(false);
+      if (res && res.success) {
+        const dest = (authCallback === 'exam' || authCallback === 'stat-exam') ? authCallback : null;
         window.currentUser = res; updateUserUI(); closeAuthModal();
-        navigate('exam');
-        requestAnimationFrame(() => updateExamAuthState());
-      } else { msg.innerHTML = `<span style="color:var(--red)">${res.error}</span>`; }
-    });
+        if (dest) navigate(dest);
+      } else { authMsg((res && res.error) || 'Login failed.', 'red'); }
+    })
+    .catch(() => { authBusy(false); authMsg('Could not reach the server. Check your connection and try again.', 'red'); });
 };
 
 window.submitRegister = function() {
@@ -895,61 +1198,51 @@ window.submitRegister = function() {
   const display = document.getElementById('auth-display').value.trim();
   const pass    = document.getElementById('auth-pass').value;
   const email   = document.getElementById('auth-email').value.trim();
-  const msg     = document.getElementById('auth-msg');
-  if (!user || !display || !pass) { msg.innerHTML = '<span style="color:var(--red)">Username, name and password are required.</span>'; return; }
-  msg.innerHTML = '<span style="color:var(--text-muted)">Creating account...</span>';
+  if (!user || !display || !pass) { authMsg('Username, name and password are required.', 'red'); return; }
+  authMsg('Creating account...', 'muted');
+  authBusy(true);
   fetch('/api/register.php', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username:user, display_name:display, password:pass, email}) })
-    .then(r=>r.json()).then(res => {
-      if (res.success) {
+    .then(r => r.json()).then(res => {
+      authBusy(false);
+      if (res && res.success) {
+        const dest = (authCallback === 'exam' || authCallback === 'stat-exam') ? authCallback : null;
         window.currentUser = res; updateUserUI();
-        // Show recovery phrase before closing
+        authLocked = true; // do not let Esc or a stray click discard the recovery phrase
         document.getElementById('authModalContent').innerHTML = `
-          <h3 style="margin-bottom:1rem;color:var(--green);">Account Created!</h3>
-          <p style="font-size:.9rem;color:var(--text-muted);margin-bottom:1rem;">Save your recovery phrase — it's the only way to reset your password if you didn't add an email:</p>
-          <div style="background:var(--bg);border:1px solid var(--accent);border-radius:8px;padding:1rem;font-family:monospace;font-size:.95rem;color:var(--accent);text-align:center;margin-bottom:1.5rem;">${res.recovery_phrase}</div>
-          <button onclick="closeAuthModal();${authCallback==='exam'?'navigate(\'exam\');':''}" style="width:100%;padding:.7rem;background:var(--accent);color:#0f172a;border:none;border-radius:8px;font-weight:600;cursor:pointer;">I've saved it — Continue</button>`;
-      } else { msg.innerHTML = `<span style="color:var(--red)">${res.error}</span>`; }
-    });
+          <h3 id="authTitle" style="margin-bottom:1rem;color:var(--green);">Account Created!</h3>
+          <p style="font-size:.9rem;color:var(--text-muted);margin-bottom:1rem;">Save your recovery phrase. It is the only way to reset your password if you did not add an email:</p>
+          <div id="recoveryPhrase" tabindex="-1" style="background:var(--bg);border:1px solid var(--accent);border-radius:8px;padding:1rem;font-family:monospace;font-size:.95rem;color:var(--accent);text-align:center;margin-bottom:1.5rem;">${escapeHtml(res.recovery_phrase)}</div>
+          <button type="button" id="authContinue" style="width:100%;padding:.7rem;background:var(--accent);color:#0f172a;border:none;border-radius:8px;font-weight:600;cursor:pointer;">I've saved it. Continue</button>`;
+        document.getElementById('authContinue').addEventListener('click', () => { closeAuthModal(); if (dest) navigate(dest); });
+        const ph = document.getElementById('recoveryPhrase');
+        if (ph) ph.focus();
+      } else { authMsg((res && res.error) || 'Registration failed.', 'red'); }
+    })
+    .catch(() => { authBusy(false); authMsg('Could not reach the server. Check your connection and try again.', 'red'); });
 };
+
 
 // ── EXAM & CERT LOADERS ─────────────────────────────────────
 
-async function loadExamPage(el) {
-  const resp = await fetch('chapters/exam.html');
-  el.innerHTML = await resp.text();
-  initExamPage(el);
-}
-
-function initExamPage(el) {
-  lucide.createIcons();
-  updateExamAuthState(el);
-}
-
-function updateExamAuthState(el) {
-  el = el || document.getElementById('content');
-  if (!el) return;
-  const authGate = el.querySelector('#examAuthGate');
-  const intro    = el.querySelector('#examIntro');
-  if (!authGate || !intro) return;
-  const isAuthed = !!window.currentUser;
-  authGate.style.display = isAuthed ? 'none'  : 'block';
-  intro.style.display    = isAuthed ? 'block' : 'none';
-}
-
-async function loadCertPage(el, code) {
-  const resp = await fetch('chapters/certificate.html');
-  const html = await resp.text();
+async function loadCertPage(el, code, seq) {
+  const r = await fetchHtml('chapters/certificate.html', seq);
+  if (r.kind) { showFetchProblem(el, 'cert-' + code, r, seq); return; }
   const tmp = document.createElement('div');
-  tmp.innerHTML = html;
-  // Re-execute inline scripts (innerHTML does not run them)
-  tmp.querySelectorAll('script').forEach(s => {
-    const sc = document.createElement('script');
-    sc.textContent = s.textContent;
-    document.head.appendChild(sc);
-  });
+  tmp.innerHTML = r.html;
+  // innerHTML does not run scripts. Run the fragment's script once: a second run would redeclare its top-level let.
+  if (typeof window.loadCert !== 'function') {
+    tmp.querySelectorAll('script').forEach(s => {
+      const sc = document.createElement('script');
+      sc.setAttribute('data-cert-script', '1');
+      sc.textContent = s.textContent;
+      document.head.appendChild(sc);
+    });
+  }
+  tmp.querySelectorAll('script').forEach(s => s.remove());
   el.innerHTML = tmp.innerHTML;
-  lucide.createIcons();
-  setTimeout(() => { if (typeof loadCert === 'function') loadCert(code); }, 100);
+  refreshIcons();
+  el.setAttribute('data-status', 'ready');
+  setTimeout(() => { if (seq === routeSeq && typeof window.loadCert === 'function') window.loadCert(code); }, 100);
 }
 
 function renderVerify(el) {
@@ -957,31 +1250,34 @@ function renderVerify(el) {
     <div class="module-header"><h1><i data-lucide="shield-check" style="width:28px;height:28px;display:inline;vertical-align:middle;margin-right:.5rem;"></i> Verify Certificate</h1></div>
     <div style="max-width:480px;margin:2rem auto;text-align:center;">
       <p style="color:var(--text-muted);margin-bottom:1.5rem;">Enter a certificate ID to verify its authenticity.</p>
-      <div style="display:flex;gap:.75rem;">
-        <input id="verifyInput" type="text" placeholder="e.g. A1B2C3D4E5F6G7H8" style="flex:1;padding:.65rem 1rem;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:monospace;font-size:.9rem;">
-        <button onclick="verifyCert()" style="padding:.65rem 1.25rem;background:var(--accent);color:#0f172a;border:none;border-radius:8px;font-weight:600;cursor:pointer;">Verify</button>
-      </div>
-      <div id="verifyResult" style="margin-top:1.5rem;"></div>
+      <form onsubmit="verifyCert();return false;" style="display:flex;gap:.75rem;">
+        <label class="sr-only" for="verifyInput">Certificate ID</label>
+        <input id="verifyInput" type="text" placeholder="e.g. A1B2C3D4E5F60718" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1;padding:.65rem 1rem;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:monospace;font-size:.9rem;">
+        <button type="submit" style="padding:.65rem 1.25rem;background:var(--accent);color:#0f172a;border:none;border-radius:8px;font-weight:600;cursor:pointer;">Verify</button>
+      </form>
+      <div id="verifyResult" style="margin-top:1.5rem;" aria-live="polite"></div>
     </div>
   </div>`;
-  lucide.createIcons();
+  refreshIcons();
 }
 
 window.verifyCert = function() {
-  const code = document.getElementById('verifyInput').value.trim().toUpperCase();
-  const res  = document.getElementById('verifyResult');
-  if (!code) return;
+  const input = document.getElementById('verifyInput');
+  const res   = document.getElementById('verifyResult');
+  if (!input || !res) return;
+  const code = input.value.trim().toUpperCase();
+  if (!code) { res.innerHTML = '<p style="color:var(--text-muted);">Enter a certificate ID first.</p>'; return; }
   res.innerHTML = '<p style="color:var(--text-muted);">Checking...</p>';
   fetch('/api/verify_cert.php?code=' + encodeURIComponent(code))
-    .then(r=>r.json()).then(data => {
-      if (data.valid) {
+    .then(r => r.json()).then(data => {
+      if (data && data.valid) {
         const course = data.course === 'bioinfo' ? 'Bioinformatics Data Skills' : 'Statistics for Biology';
         const date   = new Date(data.issued_at + 'Z').toLocaleDateString(undefined, {year:'numeric',month:'long',day:'numeric'});
         res.innerHTML = `<div style="background:linear-gradient(135deg,rgba(74,222,128,.1),rgba(56,189,248,.1));border:1px solid var(--green);border-radius:12px;padding:1.5rem;">
           <div style="font-size:1.5rem;margin-bottom:.5rem;">✅</div>
           <p style="font-weight:700;color:var(--green);margin-bottom:.25rem;">Valid Certificate</p>
-          <p style="font-size:.9rem;"><strong>${data.display_name}</strong> completed <strong>${course}</strong></p>
-          <p style="font-size:.85rem;color:var(--text-muted);">Score: ${data.score}% · Issued: ${date}</p>
+          <p style="font-size:.9rem;"><strong>${escapeHtml(data.display_name)}</strong> completed <strong>${course}</strong></p>
+          <p style="font-size:.85rem;color:var(--text-muted);">Score: ${escapeHtml(data.score)}% · Issued: ${escapeHtml(date)}</p>
         </div>`;
       } else {
         res.innerHTML = `<div style="background:rgba(248,113,113,.1);border:1px solid var(--red);border-radius:12px;padding:1.5rem;">
@@ -989,43 +1285,47 @@ window.verifyCert = function() {
           <p style="color:var(--red);">Certificate not found. Please check the ID and try again.</p>
         </div>`;
       }
+    })
+    .catch(() => {
+      res.innerHTML = '<div style="background:rgba(248,113,113,.1);border:1px solid var(--red);border-radius:12px;padding:1.5rem;"><p style="color:var(--red);" role="alert">Could not check the certificate right now. Check your connection and try again.</p></div>';
     });
 };
 
 
 
+
 // ── EXAM FUNCTIONS ──────────────────────────────────────────
 const EXAM_QUESTIONS = [
-  {q:'In the central dogma, what is the process of converting DNA to RNA called?', opts:['Translation','Replication','Transcription','Reverse transcription'], ans:'c'},
-  {q:'A Phred quality score of Q30 means the base call has what accuracy?', opts:['90%','99%','99.9%','99.99%'], ans:'c'},
-  {q:"What is the reverse complement of the DNA sequence 5'-ATCG-3'?", opts:["5'-CGAT-3'","5'-TAGC-3'","5'-GCTA-3'","5'-UAGC-3'"], ans:'a'},
-  {q:'In a typical bioinformatics workflow, what step comes immediately AFTER alignment?', opts:['Quality control with FastQC','Downloading data from NCBI','Trimming adapters','Sorting and indexing the BAM file'], ans:'d'},
-  {q:'Why use STAR instead of BWA for RNA-Seq alignment?', opts:['STAR is faster','BWA does not work with FASTQ files','STAR is splice-aware — it can align reads across exon-exon junctions spanning introns','BWA only works with protein sequences'], ans:'c'},
-  {q:'In DESeq2, what does padj < 0.05 mean?', opts:['The raw p-value is less than 0.05','The fold change is greater than 0.05','The gene is expressed in 5% of samples','The Benjamini-Hochberg adjusted p-value (FDR) is less than 0.05'], ans:'d'},
-  {q:'What does grep -v "^#" file.vcf do?', opts:['Shows only lines starting with #','Counts lines starting with #','Shows all lines that do NOT start with #','Deletes lines starting with #'], ans:'c'},
-  {q:'What type of counts does DESeq2 require as input?', opts:['Raw, unnormalized integer counts','FPKM values','TPM values','Log2-transformed counts'], ans:'a'},
-  {q:'Why should raw data files be treated as read-only in bioinformatics?', opts:['To ensure reproducibility — you can always re-run analysis from the original data','Because they are too large to edit','Because Linux does not allow file editing','To save disk space'], ans:'a'},
-  {q:"What does awk 'NR%4==2' reads.fastq extract from a FASTQ file?", opts:['The header lines (@read_id)','The sequence lines (ATCG...)','The quality score lines','The + separator lines'], ans:'b'},
-  {q:'What does PCA of RNA-Seq samples tell you?', opts:['Which genes are differentially expressed','The sequencing depth of each sample','The GC content of each sample','Whether samples cluster by condition (and reveals batch effects or outliers)'], ans:'d'},
-  {q:'In FastQC, high sequence duplication in RNA-Seq data is:', opts:['Often expected — highly expressed genes produce many identical reads','Always a sign of contamination','Caused by sequencing errors','A reason to discard the data'], ans:'a'},
-  {q:'What is the minimum recommended number of biological replicates per condition for RNA-Seq?', opts:['1','2','3 (ideally more)','10'], ans:'c'},
-  {q:'What does the Trimmomatic step SLIDINGWINDOW:4:20 do?', opts:['Removes the first 4 bases if quality is below 20','Scans with a 4-base window and cuts when average quality drops below Q20','Keeps only reads longer than 20 bases','Removes every 4th base with quality below 20'], ans:'b'},
-  {q:'What is the advantage of Salmon over STAR + featureCounts?', opts:['Better accuracy','It produces BAM files','It is 10-100x faster because it skips full alignment (pseudo-alignment)','It does not need a reference'], ans:'c'},
-  {q:'A CIGAR string of "50M2I48M" means:', opts:['50 matches, 2 insertions in the read relative to reference, 48 matches','50 mismatches, 2 insertions, 48 matches','50 matches, 2 deletions, 48 matches','The read is 100 bp with 2 errors'], ans:'a'},
-  {q:'Which GATK step marks duplicate reads before variant calling?', opts:['HaplotypeCaller','BaseRecalibrator','MarkDuplicates (Picard)','ApplyBQSR'], ans:'d'},
-  {q:'In a VCF file, what does the FILTER field value "PASS" indicate?', opts:['The variant failed all filters','The variant passed all applied filters','The variant has not been filtered','The variant is a known SNP'], ans:'b'},
-  {q:'What is the purpose of Base Quality Score Recalibration (BQSR) in GATK?', opts:['To remove PCR duplicates','To correct systematic errors in base quality scores using known variant sites','To align reads to the reference','To call variants from BAM files'], ans:'b'},
-  {q:'In BEDTools, what does bedtools intersect -a peaks.bed -b genes.bed -v output?', opts:['Peaks that overlap with genes','Genes that overlap with peaks','Peaks that do NOT overlap with any gene','All intervals from both files'], ans:'c'},
-  {q:'What coordinate system does BED format use?', opts:['1-based, closed intervals','0-based, half-open intervals','1-based, half-open intervals','0-based, closed intervals'], ans:'b'},
-  {q:'In Snakemake, what is a "rule"?', opts:['A Python function','A unit of work that defines input, output, and the shell command to produce output from input','A configuration file','A conda environment'], ans:'b'},
-  {q:'What does the samtools flagstat command report?', opts:['The reference genome statistics','Alignment statistics including mapped reads, duplicates, and paired-end info','The variant call statistics','The quality score distribution'], ans:'b'},
-  {q:'Which normalization method is appropriate for comparing gene expression BETWEEN samples?', opts:['Raw counts','RPKM','TPM','All of the above are equally appropriate'], ans:'c'},
-  {q:'In Git, what does git commit -m "message" do?', opts:['Uploads changes to GitHub','Saves a snapshot of staged changes to the local repository history','Merges two branches','Reverts to the previous commit'], ans:'b'},
-  {q:'What is the purpose of a conda environment.yml file?', opts:['To store sequencing data','To document and reproduce the exact software environment including all package versions','To configure the genome aligner','To store analysis results'], ans:'a'},
-  {q:'In R, what does the %>% operator (pipe) do?', opts:['Multiplies two numbers','Passes the left-hand side as the first argument to the right-hand function','Creates a new column','Filters rows'], ans:'c'},
-  {q:'What does the ENCODE blacklist represent in genomics?', opts:['Genes with no known function','Genomic regions with anomalously high signal in sequencing experiments that should be excluded from analysis','Variants associated with disease','Low-quality sequencing reads'], ans:'b'},
-  {q:'In DESeq2, what is the purpose of the variance stabilizing transformation (VST)?', opts:['To normalize for sequencing depth','To transform count data so variance is approximately constant across the mean — needed for PCA and heatmaps','To identify differentially expressed genes','To remove batch effects'], ans:'b'},
-  {q:'A researcher runs GATK HaplotypeCaller and gets a VCF with 50,000 variants. After filtering with VQSR, 8,000 remain. What is the most likely explanation?', opts:['VQSR removed real variants','Most of the 50,000 were false positives — raw variant calls always require filtering','The reference genome was wrong','The sample had too few reads'], ans:'b'},
+  {q:'In the central dogma, what is the process of converting DNA to RNA called?', opts:['Translation','Replication','Transcription','Reverse transcription']},
+  {q:'A Phred quality score of Q30 means the base call has what accuracy?', opts:['90%','99%','99.9%','99.99%']},
+  {q:"What is the reverse complement of the DNA sequence 5'-ATCG-3'?", opts:["5'-CGAT-3'","5'-TAGC-3'","5'-GCTA-3'","5'-UAGC-3'"]},
+  {q:'In a typical bioinformatics workflow, what step comes immediately AFTER alignment?', opts:['Quality control with FastQC','Downloading data from NCBI','Trimming adapters','Sorting and indexing the BAM file']},
+  {q:'Why use STAR instead of BWA for RNA-Seq alignment?', opts:['STAR is faster','BWA does not work with FASTQ files','STAR is splice-aware — it can align reads across exon-exon junctions spanning introns','BWA only works with protein sequences']},
+  {q:'In DESeq2, what does padj < 0.05 mean?', opts:['The raw p-value is less than 0.05','The fold change is greater than 0.05','The gene is expressed in 5% of samples','The Benjamini-Hochberg adjusted p-value (FDR) is less than 0.05']},
+  {q:'What does grep -v "^#" file.vcf do?', opts:['Shows only lines starting with #','Counts lines starting with #','Shows all lines that do NOT start with #','Deletes lines starting with #']},
+  {q:'What type of counts does DESeq2 require as input?', opts:['Raw, unnormalized integer counts','FPKM values','TPM values','Log2-transformed counts']},
+  {q:'Why should raw data files be treated as read-only in bioinformatics?', opts:['To ensure reproducibility — you can always re-run analysis from the original data','Because they are too large to edit','Because Linux does not allow file editing','To save disk space']},
+  {q:"What does awk 'NR%4==2' reads.fastq extract from a FASTQ file?", opts:['The header lines (@read_id)','The sequence lines (ATCG...)','The quality score lines','The + separator lines']},
+  {q:'What does PCA of RNA-Seq samples tell you?', opts:['Which genes are differentially expressed','The sequencing depth of each sample','The GC content of each sample','Whether samples cluster by condition (and reveals batch effects or outliers)']},
+  {q:'In FastQC, high sequence duplication in RNA-Seq data is:', opts:['Often expected — highly expressed genes produce many identical reads','Always a sign of contamination','Caused by sequencing errors','A reason to discard the data']},
+  {q:'What is the minimum recommended number of biological replicates per condition for RNA-Seq?', opts:['1','2','3 (ideally more)','10']},
+  {q:'What does the Trimmomatic step SLIDINGWINDOW:4:20 do?', opts:['Removes the first 4 bases if quality is below 20','Scans with a 4-base window and cuts when average quality drops below Q20','Keeps only reads longer than 20 bases','Removes every 4th base with quality below 20']},
+  {q:'What is the advantage of Salmon over STAR + featureCounts?', opts:['Better accuracy','It produces BAM files','It is 10-100x faster because it skips full alignment (pseudo-alignment)','It does not need a reference']},
+  {q:'A CIGAR string of "50M2I48M" means:', opts:['50 matches, 2 insertions in the read relative to reference, 48 matches','50 mismatches, 2 insertions, 48 matches','50 matches, 2 deletions, 48 matches','The read is 100 bp with 2 errors']},
+  {q:'Which GATK step marks duplicate reads before variant calling?', opts:['HaplotypeCaller','BaseRecalibrator','MarkDuplicates (Picard)','ApplyBQSR']},
+  {q:'In a VCF file, what does the FILTER field value "PASS" indicate?', opts:['The variant failed all filters','The variant passed all applied filters','The variant has not been filtered','The variant is a known SNP']},
+  {q:'What is the purpose of Base Quality Score Recalibration (BQSR) in GATK?', opts:['To remove PCR duplicates','To correct systematic errors in base quality scores using known variant sites','To align reads to the reference','To call variants from BAM files']},
+  {q:'In BEDTools, what does bedtools intersect -a peaks.bed -b genes.bed -v output?', opts:['Peaks that overlap with genes','Genes that overlap with peaks','Peaks that do NOT overlap with any gene','All intervals from both files']},
+  {q:'What coordinate system does BED format use?', opts:['1-based, closed intervals','0-based, half-open intervals','1-based, half-open intervals','0-based, closed intervals']},
+  {q:'In Snakemake, what is a "rule"?', opts:['A Python function','A unit of work that defines input, output, and the shell command to produce output from input','A configuration file','A conda environment']},
+  {q:'What does the samtools flagstat command report?', opts:['The reference genome statistics','Alignment statistics including mapped reads, duplicates, and paired-end info','The variant call statistics','The quality score distribution']},
+  {q:'Which normalization method is appropriate for comparing gene expression BETWEEN samples?', opts:['Raw counts','RPKM','TPM','All of the above are equally appropriate']},
+  {q:'In Git, what does git commit -m "message" do?', opts:['Uploads changes to GitHub','Saves a snapshot of staged changes to the local repository history','Merges two branches','Reverts to the previous commit']},
+  {q:'What is the purpose of a conda environment.yml file?', opts:['To store sequencing data','To document and reproduce the exact software environment including all package versions','To configure the genome aligner','To store analysis results']},
+  {q:'In R, what does the %>% operator (pipe) do?', opts:['Multiplies two numbers','Passes the left-hand side as the first argument to the right-hand function','Creates a new column','Filters rows']},
+  {q:'What does the ENCODE blacklist represent in genomics?', opts:['Genes with no known function','Genomic regions with anomalously high signal in sequencing experiments that should be excluded from analysis','Variants associated with disease','Low-quality sequencing reads']},
+  {q:'In DESeq2, what is the purpose of the variance stabilizing transformation (VST)?', opts:['To normalize for sequencing depth','To transform count data so variance is approximately constant across the mean — needed for PCA and heatmaps','To identify differentially expressed genes','To remove batch effects']},
+  {q:'A researcher runs GATK HaplotypeCaller and gets a VCF with 50,000 variants. After filtering with VQSR, 8,000 remain. What is the most likely explanation?', opts:['VQSR removed real variants','Most of the 50,000 were false positives — raw variant calls always require filtering','The reference genome was wrong','The sample had too few reads']},
 ];
 
 let examTimer = null;
@@ -1033,6 +1333,8 @@ let examSeconds = 45 * 60;
 let examAnswers = {};
 
 window.startExam = function() {
+  clearInterval(examTimer);
+  examAnswers = {};
   document.getElementById('examIntro').style.display = 'none';
   document.getElementById('examQuestions').style.display = 'block';
   renderExamQuestions();
@@ -1118,55 +1420,39 @@ window.submitExam = function() {
 
 
 // ── STATS EXAM ──────────────────────────────────────────────
-async function loadStatExamPage(el) {
-  const resp = await fetch('chapters/stats/statexam.html');
-  el.innerHTML = await resp.text();
-  initStatExamPage(el);
-}
-
-function initStatExamPage(el) {
-  lucide.createIcons();
-  const authGate = el.querySelector('#statExamAuthGate');
-  const intro    = el.querySelector('#statExamIntro');
-  if (!authGate || !intro) return;
-  const isAuthed = !!window.currentUser;
-  authGate.style.display = isAuthed ? 'none'  : 'block';
-  intro.style.display    = isAuthed ? 'block' : 'none';
-}
-
 const STAT_EXAM_QUESTIONS = [
   // --- RECYCLED ---
-  {q:'You test 20,000 genes at p < 0.05 with no real biological difference. How many false positives do you expect?', opts:['0','50','1,000','20,000'], ans:'c'},
-  {q:'Two genes are co-expressed across 50 patient samples. What can you conclude?', opts:['Gene A regulates Gene B','Their expression levels tend to move together, but you cannot determine causation','They are in the same pathway','One is upstream of the other'], ans:'b'},
-  {q:'Why do we need more than 1 replicate per condition?', opts:['To estimate biological variability and distinguish signal from noise','Because sequencing machines require multiple inputs','To increase the total number of reads','Because one sample might be contaminated'], ans:'a'},
-  {q:'A p-value of 0.03 means:', opts:['There is a 3% chance the null hypothesis is true','There is a 97% chance the treatment works','If there were no real effect, there is a 3% chance of seeing data this extreme','The effect size is 3%'], ans:'c'},
-  {q:'FDR < 0.05 means:', opts:['Less than 5% chance of any false positive','Exactly 5% of all genes are significant','Among your significant results, you expect no more than 5% to be false positives','The effect size is at least 5%'], ans:'c'},
-  {q:'In DESeq2 output, which column should you use for filtering significant genes?', opts:['padj (adjusted p-value)','pvalue (raw p-value)','log2FoldChange','baseMean'], ans:'a'},
-  {q:'A Type I error is:', opts:['Missing a real effect','Using the wrong statistical test','Claiming an effect exists when it does not (false positive)','Having too few replicates'], ans:'c'},
-  {q:'A cancer classifier has 95% accuracy on a dataset where 95% of samples are healthy. This classifier is:', opts:['Excellent','Useless — it probably just predicts healthy for everything','Good but could be improved','Overfitted'], ans:'b'},
-  {q:'Sensitivity measures:', opts:['How many true negatives you correctly identified','How many of your positive predictions were correct','How many true positive cases you correctly detected','The overall accuracy of the classifier'], ans:'c'},
-  {q:'AUC = 0.5 means:', opts:['The classifier performs no better than random chance','The classifier is 50% accurate','The classifier has 50% sensitivity','The model is overfitted'], ans:'a'},
-  {q:'Why are random forests better than single decision trees?', opts:['They are faster to train','They are easier to interpret','They require less data','They average many trees, reducing variance and overfitting'], ans:'d'},
-  {q:'Cross-validation is used to:', opts:['Speed up model training','Get an honest estimate of model performance on unseen data','Select the best features','Correct for multiple testing'], ans:'b'},
-  {q:'Why is Bonferroni correction too conservative for RNA-Seq?', opts:['It demands extremely small p-values, causing you to miss many real effects','It does not work with count data','It requires normally distributed data','It only works with fewer than 100 tests'], ans:'a'},
-  {q:'A study with n=10,000 finds a gene with log2FC = 0.01 and p = 0.0001. This result is:', opts:['Biologically important because the p-value is very small','Statistically significant but biologically meaningless (tiny effect size)','A false positive','Impossible'], ans:'b'},
-  {q:'Which is NOT a source of variability in a genomics experiment?', opts:['Biological differences between individuals','The programming language used for analysis','Batch effects from different sequencing runs','Differences in library preparation'], ans:'b'},
+  {q:'You test 20,000 genes at p < 0.05 with no real biological difference. How many false positives do you expect?', opts:['0','50','1,000','20,000']},
+  {q:'Two genes are co-expressed across 50 patient samples. What can you conclude?', opts:['Gene A regulates Gene B','Their expression levels tend to move together, but you cannot determine causation','They are in the same pathway','One is upstream of the other']},
+  {q:'Why do we need more than 1 replicate per condition?', opts:['To estimate biological variability and distinguish signal from noise','Because sequencing machines require multiple inputs','To increase the total number of reads','Because one sample might be contaminated']},
+  {q:'A p-value of 0.03 means:', opts:['There is a 3% chance the null hypothesis is true','There is a 97% chance the treatment works','If there were no real effect, there is a 3% chance of seeing data this extreme','The effect size is 3%']},
+  {q:'FDR < 0.05 means:', opts:['Less than 5% chance of any false positive','Exactly 5% of all genes are significant','Among your significant results, you expect no more than 5% to be false positives','The effect size is at least 5%']},
+  {q:'In DESeq2 output, which column should you use for filtering significant genes?', opts:['padj (adjusted p-value)','pvalue (raw p-value)','log2FoldChange','baseMean']},
+  {q:'A Type I error is:', opts:['Missing a real effect','Using the wrong statistical test','Claiming an effect exists when it does not (false positive)','Having too few replicates']},
+  {q:'A cancer classifier has 95% accuracy on a dataset where 95% of samples are healthy. This classifier is:', opts:['Excellent','Useless — it probably just predicts healthy for everything','Good but could be improved','Overfitted']},
+  {q:'Sensitivity measures:', opts:['How many true negatives you correctly identified','How many of your positive predictions were correct','How many true positive cases you correctly detected','The overall accuracy of the classifier']},
+  {q:'AUC = 0.5 means:', opts:['The classifier performs no better than random chance','The classifier is 50% accurate','The classifier has 50% sensitivity','The model is overfitted']},
+  {q:'Why are random forests better than single decision trees?', opts:['They are faster to train','They are easier to interpret','They require less data','They average many trees, reducing variance and overfitting']},
+  {q:'Cross-validation is used to:', opts:['Speed up model training','Get an honest estimate of model performance on unseen data','Select the best features','Correct for multiple testing']},
+  {q:'Why is Bonferroni correction too conservative for RNA-Seq?', opts:['It demands extremely small p-values, causing you to miss many real effects','It does not work with count data','It requires normally distributed data','It only works with fewer than 100 tests']},
+  {q:'A study with n=10,000 finds a gene with log2FC = 0.01 and p = 0.0001. This result is:', opts:['Biologically important because the p-value is very small','Statistically significant but biologically meaningless (tiny effect size)','A false positive','Impossible']},
+  {q:'Which is NOT a source of variability in a genomics experiment?', opts:['Biological differences between individuals','The programming language used for analysis','Batch effects from different sequencing runs','Differences in library preparation']},
   // --- NEW HARDER ---
-  {q:'A 95% confidence interval for a mean gene expression difference is [1.2, 4.8]. What does this mean?', opts:['There is a 95% probability the true mean is in this range','If you repeated the experiment many times, 95% of such intervals would contain the true mean','The p-value is 0.05','The effect size is between 1.2 and 4.8 fold'], ans:'b'},
-  {q:'In a paired t-test vs an unpaired t-test, the paired test is preferred when:', opts:['Sample sizes are unequal','The same subjects are measured before and after treatment','Data is not normally distributed','You have more than 2 groups'], ans:'b'},
-  {q:'ANOVA tests whether:', opts:['Two groups have equal variance','Means differ across 3 or more groups','Data follows a normal distribution','Two variables are correlated'], ans:'b'},
-  {q:'In linear regression, R² = 0.75 means:', opts:['The slope is 0.75','75% of the variance in y is explained by x','The p-value is 0.25','The correlation is 0.75'], ans:'a'},
-  {q:'A logistic regression coefficient of 1.5 for a gene means:', opts:['The gene increases expression by 1.5 fold','The log-odds of the outcome increase by 1.5 for each unit increase in the gene','The probability of disease is 1.5%','The gene is 1.5 times more expressed'], ans:'b'},
-  {q:'Pseudoreplication occurs when:', opts:['You use too many replicates','Multiple measurements from the same biological unit are treated as independent samples','You apply the wrong statistical test','You fail to correct for multiple testing'], ans:'b'},
-  {q:'In PCA, the first principal component:', opts:['Has the smallest variance','Explains the most variance in the data','Is always correlated with batch effects','Represents the mean of all variables'], ans:'b'},
-  {q:'The negative binomial distribution is used in RNA-Seq because:', opts:['Read counts are always normally distributed','It handles overdispersion where variance exceeds the mean','It is simpler than the Poisson distribution','It does not require replicates'], ans:'b'},
-  {q:'HARKing stands for:', opts:['High Accuracy Ranking of Known Genes','Hypothesizing After Results are Known','Hierarchical Analysis of RNA-seq Kinetics','Haplotype Association with Regulatory Knockouts'], ans:'b'},
-  {q:'Statistical power is:', opts:['The probability of a Type I error','The probability of detecting a real effect when it exists','The sample size needed for significance','The effect size divided by standard deviation'], ans:'b'},
-  {q:'In experimental design, a confounder is:', opts:['A variable you are testing','A variable associated with both the predictor and outcome that can bias results','A technical replicate','A batch effect that has been corrected'], ans:'b'},
-  {q:'The Wilcoxon rank-sum test is preferred over a t-test when:', opts:['Sample sizes are large','Data is heavily skewed or has outliers','You have more than 2 groups','You need to correct for multiple testing'], ans:'b'},
-  {q:'Regression to the mean means:', opts:['All values eventually converge to the population mean','Extreme values on first measurement tend to be less extreme on remeasurement','Linear regression always predicts the mean','The regression coefficient equals the mean'], ans:'b'},
-  {q:'In a GWAS, the significance threshold is p < 5×10⁻⁸ rather than 0.05 because:', opts:['GWAS data is noisier than RNA-Seq','Millions of SNPs are tested simultaneously requiring extreme multiple testing correction','The effect sizes are smaller','The sample sizes are larger'], ans:'b'},
-  {q:'Overfitting in a machine learning model is best detected by:', opts:['High training accuracy','Large difference between training accuracy and test/cross-validation accuracy','Low p-values','High AUC on training data'], ans:'b'},
+  {q:'A 95% confidence interval for a mean gene expression difference is [1.2, 4.8]. What does this mean?', opts:['There is a 95% probability the true mean is in this range','If you repeated the experiment many times, 95% of such intervals would contain the true mean','The p-value is 0.05','The effect size is between 1.2 and 4.8 fold']},
+  {q:'In a paired t-test vs an unpaired t-test, the paired test is preferred when:', opts:['Sample sizes are unequal','The same subjects are measured before and after treatment','Data is not normally distributed','You have more than 2 groups']},
+  {q:'ANOVA tests whether:', opts:['Two groups have equal variance','Means differ across 3 or more groups','Data follows a normal distribution','Two variables are correlated']},
+  {q:'In linear regression, R² = 0.75 means:', opts:['The slope is 0.75','75% of the variance in y is explained by x','The p-value is 0.25','The correlation is 0.75']},
+  {q:'A logistic regression coefficient of 1.5 for a gene means:', opts:['The gene increases expression by 1.5 fold','The log-odds of the outcome increase by 1.5 for each unit increase in the gene','The probability of disease is 1.5%','The gene is 1.5 times more expressed']},
+  {q:'Pseudoreplication occurs when:', opts:['You use too many replicates','Multiple measurements from the same biological unit are treated as independent samples','You apply the wrong statistical test','You fail to correct for multiple testing']},
+  {q:'In PCA, the first principal component:', opts:['Has the smallest variance','Explains the most variance in the data','Is always correlated with batch effects','Represents the mean of all variables']},
+  {q:'The negative binomial distribution is used in RNA-Seq because:', opts:['Read counts are always normally distributed','It handles overdispersion where variance exceeds the mean','It is simpler than the Poisson distribution','It does not require replicates']},
+  {q:'HARKing stands for:', opts:['High Accuracy Ranking of Known Genes','Hypothesizing After Results are Known','Hierarchical Analysis of RNA-seq Kinetics','Haplotype Association with Regulatory Knockouts']},
+  {q:'Statistical power is:', opts:['The probability of a Type I error','The probability of detecting a real effect when it exists','The sample size needed for significance','The effect size divided by standard deviation']},
+  {q:'In experimental design, a confounder is:', opts:['A variable you are testing','A variable associated with both the predictor and outcome that can bias results','A technical replicate','A batch effect that has been corrected']},
+  {q:'The Wilcoxon rank-sum test is preferred over a t-test when:', opts:['Sample sizes are large','Data is heavily skewed or has outliers','You have more than 2 groups','You need to correct for multiple testing']},
+  {q:'Regression to the mean means:', opts:['All values eventually converge to the population mean','Extreme values on first measurement tend to be less extreme on remeasurement','Linear regression always predicts the mean','The regression coefficient equals the mean']},
+  {q:'In a GWAS, the significance threshold is p < 5×10⁻⁸ rather than 0.05 because:', opts:['GWAS data is noisier than RNA-Seq','Millions of SNPs are tested simultaneously requiring extreme multiple testing correction','The effect sizes are smaller','The sample sizes are larger']},
+  {q:'Overfitting in a machine learning model is best detected by:', opts:['High training accuracy','Large difference between training accuracy and test/cross-validation accuracy','Low p-values','High AUC on training data']},
 ];
 
 let statExamTimer = null;
@@ -1174,6 +1460,8 @@ let statExamSeconds = 45 * 60;
 let statExamAnswers = {};
 
 window.startStatExam = function() {
+  clearInterval(statExamTimer);
+  statExamAnswers = {};
   document.getElementById('statExamIntro').style.display = 'none';
   document.getElementById('statExamQuestions').style.display = 'block';
   renderStatExamQuestions();
@@ -1243,7 +1531,7 @@ window.submitStatExam = function() {
           </div>
           <button onclick="navigate('cert-${res.cert_code}')" style="padding:.75rem 2rem;background:var(--accent);color:#0f172a;border:none;border-radius:8px;font-weight:700;cursor:pointer;">View Certificate</button>
         </div>`;
-      lucide.createIcons();
+      refreshIcons();
     } else {
       document.getElementById('statExamResult').innerHTML = `
         <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:2.5rem;">
@@ -1253,105 +1541,41 @@ window.submitStatExam = function() {
           <p style="color:var(--text-muted);font-size:.9rem;margin-bottom:1.5rem;">You need 80% to pass. Review the chapters and try again.</p>
           <p style="font-size:.9rem;">To request a reexam, email <a href="mailto:contact@bioskillslab.dev" style="color:var(--accent);">contact@bioskillslab.dev</a></p>
         </div>`;
-      lucide.createIcons();
+      refreshIcons();
     }
   })
   .catch(() => { document.getElementById('statExamResult').innerHTML = '<p style="color:var(--red);">Network error. Please contact contact@bioskillslab.dev</p>'; });
 };
 
-// Handle stat-exam login redirect
-const _origSubmitLogin = window.submitLogin;
-window.submitLogin = function() {
-  const user = document.getElementById('auth-user').value.trim();
-  const pass = document.getElementById('auth-pass').value;
-  const msg  = document.getElementById('auth-msg');
-  if (!user || !pass) { msg.innerHTML = '<span style="color:var(--red)">Fill in all fields.</span>'; return; }
-  msg.innerHTML = '<span style="color:var(--text-muted)">Logging in...</span>';
-  fetch('/api/login.php', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({username:user, password:pass}) })
-    .then(r=>r.json()).then(res => {
-      if (res.success) {
-        window.currentUser = res; updateUserUI(); closeAuthModal();
-        const dest = authCallback === 'stat-exam' ? 'stat-exam' : 'exam';
-        navigate(dest);
-        requestAnimationFrame(() => {
-          updateExamAuthState();
-          initStatExamPage(document.getElementById('content'));
-        });
-      } else { msg.innerHTML = `<span style="color:var(--red)">${res.error}</span>`; }
-    });
-};
-
-// Check attempt status on exam page load
-function checkAndInitExam(el, course) {
-  const authGate = el.querySelector('#' + (course === 'stats' ? 'statExamAuthGate' : 'examAuthGate'));
-  const intro    = el.querySelector('#' + (course === 'stats' ? 'statExamIntro'    : 'examIntro'));
-  const result   = el.querySelector('#' + (course === 'stats' ? 'statExamResult'   : 'examResult'));
-  if (!authGate || !intro) return;
-
-  if (!window.currentUser) {
-    authGate.style.display = 'block';
-    intro.style.display    = 'none';
-    return;
-  }
-
-  authGate.style.display = 'none';
-  fetch('/api/check_attempt.php?course=' + course)
-    .then(r => r.json())
-    .then(data => {
-      if (data.passed) {
-        intro.style.display = 'none';
-        result.style.display = 'block';
-        result.innerHTML = `
-          <div style="background:linear-gradient(135deg,rgba(74,222,128,.1),rgba(56,189,248,.1));border:1px solid var(--green);border-radius:16px;padding:2.5rem;">
-            <div style="margin-bottom:1.5rem;"><i data-lucide="trophy" style="width:56px;height:56px;color:var(--green);"></i></div>
-            <h2 style="color:var(--green);margin-bottom:.5rem;">You already passed!</h2>
-            <p style="font-size:.9rem;color:var(--text-muted);margin-bottom:1.5rem;">Score: ${data.score}%</p>
-            <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:1rem;margin-bottom:1.5rem;">
-              <p style="font-size:.8rem;color:var(--text-muted);margin-bottom:.25rem;">Certificate ID</p>
-              <p style="font-family:monospace;font-size:1.1rem;font-weight:700;color:var(--accent);">${data.cert_code}</p>
-            </div>
-            <button onclick="navigate('cert-${data.cert_code}')" style="padding:.75rem 2rem;background:var(--accent);color:#0f172a;border:none;border-radius:8px;font-weight:700;cursor:pointer;">View Certificate</button>
-          </div>`;
-        lucide.createIcons();
-      } else if (data.attempted) {
-        intro.style.display = 'none';
-        result.style.display = 'block';
-        result.innerHTML = `
-          <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:2.5rem;">
-            <div style="margin-bottom:1.5rem;"><i data-lucide="rotate-ccw" style="width:56px;height:56px;color:var(--orange);"></i></div>
-            <h2 style="margin-bottom:.5rem;">Exam already attempted</h2>
-            <p style="font-size:1rem;margin-bottom:.5rem;">You scored <strong style="color:var(--orange);">${data.score}%</strong></p>
-            <p style="color:var(--text-muted);font-size:.9rem;margin-bottom:1.5rem;">To request a reexam, contact us and we will review your case.</p>
-            <a href="mailto:contact@bioskillslab.dev" style="display:inline-block;padding:.75rem 2rem;background:var(--accent);color:#0f172a;border-radius:8px;font-weight:700;text-decoration:none;">Request Reexam</a>
-          </div>`;
-        lucide.createIcons();
-      } else {
-        intro.style.display = 'block';
-      }
-    });
+// ── EXAM PAGES: the learner sees what check_attempt reports ──
+function stopExamTimers() {
+  clearInterval(examTimer); examTimer = null;
+  clearInterval(statExamTimer); statExamTimer = null;
 }
 
-// Override both init functions to use checkAndInitExam
-async function loadExamPage(el) {
-  const resp = await fetch('chapters/exam.html');
-  el.innerHTML = await resp.text();
-  lucide.createIcons();
+async function loadExamPage(el, seq) {
+  const r = await fetchHtml('chapters/exam.html', seq);
+  if (r.kind) { showFetchProblem(el, 'exam', r, seq); return; }
+  el.innerHTML = r.html;
+  refreshIcons();
   checkAndInitExam(el, 'bioinfo');
+  el.setAttribute('data-status', 'ready');
 }
 
-async function loadStatExamPage(el) {
-  const resp = await fetch('chapters/stats/statexam.html');
-  el.innerHTML = await resp.text();
-  lucide.createIcons();
+async function loadStatExamPage(el, seq) {
+  const r = await fetchHtml('chapters/stats/statexam.html', seq);
+  if (r.kind) { showFetchProblem(el, 'stat-exam', r, seq); return; }
+  el.innerHTML = r.html;
+  refreshIcons();
   checkAndInitExam(el, 'stats');
+  el.setAttribute('data-status', 'ready');
 }
 
-// Fix reexam message — show email text not button
 function checkAndInitExam(el, course) {
   const authGate = el.querySelector('#' + (course === 'stats' ? 'statExamAuthGate' : 'examAuthGate'));
   const intro    = el.querySelector('#' + (course === 'stats' ? 'statExamIntro'    : 'examIntro'));
   const result   = el.querySelector('#' + (course === 'stats' ? 'statExamResult'   : 'examResult'));
-  if (!authGate || !intro) return;
+  if (!authGate || !intro || !result) return;
 
   if (!window.currentUser) {
     authGate.style.display = 'block';
@@ -1363,38 +1587,51 @@ function checkAndInitExam(el, course) {
   fetch('/api/check_attempt.php?course=' + course)
     .then(r => r.json())
     .then(data => {
-      if (data.passed) {
+      if (!el.contains(result)) return; // the learner has already left this page
+      if (data && data.passed) {
+        const code = String(data.cert_code == null ? '' : data.cert_code).replace(/[^A-Za-z0-9]/g, '');
         intro.style.display  = 'none';
         result.style.display = 'block';
         result.innerHTML = `
           <div style="background:linear-gradient(135deg,rgba(74,222,128,.1),rgba(56,189,248,.1));border:1px solid var(--green);border-radius:16px;padding:2.5rem;">
             <div style="margin-bottom:1.5rem;"><i data-lucide="trophy" style="width:56px;height:56px;color:var(--green);"></i></div>
             <h2 style="color:var(--green);margin-bottom:.5rem;">You already passed!</h2>
-            <p style="font-size:.9rem;color:var(--text-muted);margin-bottom:1.5rem;">Score: ${data.score}%</p>
+            <p style="font-size:.9rem;color:var(--text-muted);margin-bottom:1.5rem;">Score: ${escapeHtml(data.score)}%</p>
             <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:1rem;margin-bottom:1.5rem;">
               <p style="font-size:.8rem;color:var(--text-muted);margin-bottom:.25rem;">Certificate ID</p>
-              <p style="font-family:monospace;font-size:1.1rem;font-weight:700;color:var(--accent);">${data.cert_code}</p>
+              <p style="font-family:monospace;font-size:1.1rem;font-weight:700;color:var(--accent);">${escapeHtml(code)}</p>
             </div>
-            <button onclick="navigate('cert-${data.cert_code}')" style="padding:.75rem 2rem;background:var(--accent);color:#0f172a;border:none;border-radius:8px;font-weight:700;cursor:pointer;">View Certificate</button>
+            <button type="button" data-cert="${escapeHtml(code)}" onclick="navigate('cert-' + this.dataset.cert)" style="padding:.75rem 2rem;background:var(--accent);color:#0f172a;border:none;border-radius:8px;font-weight:700;cursor:pointer;">View Certificate</button>
           </div>`;
-        lucide.createIcons();
-      } else if (data.attempted) {
+        refreshIcons();
+      } else if (data && data.attempted) {
         intro.style.display  = 'none';
         result.style.display = 'block';
         result.innerHTML = `
           <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:2.5rem;">
             <div style="margin-bottom:1.5rem;"><i data-lucide="rotate-ccw" style="width:56px;height:56px;color:var(--orange);"></i></div>
             <h2 style="margin-bottom:.5rem;">Exam already attempted</h2>
-            <p style="font-size:1rem;margin-bottom:.75rem;">You scored <strong style="color:var(--orange);">${data.score}%</strong></p>
+            <p style="font-size:1rem;margin-bottom:.75rem;">You scored <strong style="color:var(--orange);">${escapeHtml(data.score)}%</strong></p>
             <p style="color:var(--text-muted);font-size:.9rem;margin-bottom:.5rem;">To request a reexam, email:</p>
             <p style="font-size:1rem;font-weight:600;color:var(--accent);">contact@bioskillslab.dev</p>
           </div>`;
-        lucide.createIcons();
+        refreshIcons();
       } else {
         intro.style.display = 'block';
       }
+    })
+    .catch(() => {
+      if (!el.contains(result)) return;
+      // Could not check the attempt status: show the intro; the server still enforces the attempt limit on submit.
+      intro.style.display = 'block';
+      const note = document.createElement('p');
+      note.setAttribute('role', 'alert');
+      note.style.cssText = 'color:var(--red);font-size:.85rem;margin-top:1rem;';
+      note.textContent = 'We could not check your earlier attempts (network or server problem). You can still start, but the server decides whether the attempt counts.';
+      intro.appendChild(note);
     });
 }
+
 
 // Replace Formspree with own subscribe endpoint
 function captureEmail() {
@@ -1416,7 +1653,7 @@ function captureEmail() {
       msg.innerHTML = '<span style="color:var(--green)">✓ Subscribed! We\'ll keep you posted.</span>';
       input.value = '';
     } else {
-      msg.innerHTML = '<span style="color:var(--red)">' + (res.error || 'Something went wrong.') + '</span>';
+      msg.innerHTML = '<span style="color:var(--red)">' + escapeHtml(res.error || 'Something went wrong.') + '</span>';
     }
   }).catch(() => {
     msg.innerHTML = '<span style="color:var(--red)">Network error. Try again.</span>';

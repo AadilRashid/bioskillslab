@@ -17,12 +17,14 @@
   <div class="tab-content active" id="lesson">
     <div class="lesson">
 
+      <p style="color:var(--text-muted);font-size:.85rem;margin:0 0 1rem;">Last reviewed: November 2026</p>
+
       <h2>Three Frontiers</h2>
       <p>This chapter covers three areas that sit at the current frontier of biological AI: long-range regulatory genomics with AlphaGenome, integrating multiple molecular data types simultaneously, and reasoning over biological networks with graph neural networks. Each represents a genuinely different kind of biological question that requires genuinely different computational approaches.</p>
 
       <h2>AlphaGenome — The Full Regulatory Landscape</h2>
-      <p>AlphaGenome (Google DeepMind, Nature 2026) is the successor to Enformer and represents a fundamental advance in what is possible from DNA sequence alone. Where Enformer takes ~200 kilobases of sequence and predicts a fixed set of genomic tracks, AlphaGenome takes up to 1 megabase of DNA and predicts a much broader range of regulatory outputs simultaneously from a single unified model.</p>
-      <p>The tasks AlphaGenome predicts include gene expression across tissues, chromatin accessibility, histone modifications, transcription factor binding, splicing, chromatin contacts (3D genome organisation), and variant effects. This multimodal prediction from a single model is the key architectural advance. Earlier approaches required separate models for each regulatory modality — one for expression, one for chromatin, one for splicing. AlphaGenome learns the relationships between these modalities jointly, which allows it to make more accurate predictions for each.</p>
+      <p>AlphaGenome (Google DeepMind; Avsec et al., Nature 649:1206-1218, published online on 28 January 2026) is the successor to Enformer and extends what can be predicted from DNA sequence alone. Where Enformer takes ~200 kilobases of sequence (196,608 bp) and predicts 5,313 human tracks, AlphaGenome takes up to 1 megabase of DNA and predicts thousands of genomic tracks (5,930 human and 1,128 mouse signals) from a single model.</p>
+      <p>The tasks AlphaGenome predicts include gene expression across tissues, chromatin accessibility, histone modifications, transcription factor binding, splicing, chromatin contacts (3D genome organisation), and variant effects. Predicting all of these from one model is the key advance. Enformer already predicted expression (CAGE) and chromatin tracks together, but it did not model splicing or 3D genome contacts, which were typically handled by separate, specialised models. AlphaGenome brings those modalities into the same model and scores a variant by comparing its predictions for the reference and the alternative allele.</p>
 
       <h3>AlphaGenome vs Enformer</h3>
 
@@ -42,13 +44,13 @@
           </tr>
           <tr style="border-bottom:1px solid var(--border);">
             <td style="padding:.75rem;">Output modalities</td>
-            <td style="padding:.75rem;">Expression, chromatin tracks</td>
+            <td style="padding:.75rem;">Expression (CAGE) and chromatin tracks; no splicing or 3D contacts</td>
             <td style="padding:.75rem;">Expression, chromatin, splicing, 3D contacts, variants</td>
           </tr>
           <tr style="border-bottom:1px solid var(--border);">
             <td style="padding:.75rem;">Variant benchmarks</td>
             <td style="padding:.75rem;">Strong baseline</td>
-            <td style="padding:.75rem;">Best on 25 of 26 variant-effect benchmarks</td>
+            <td style="padding:.75rem;">Matches or exceeds the strongest external model in 25 of 26 variant-effect evaluations (Nature 2026)</td>
           </tr>
           <tr style="border-bottom:1px solid var(--border);">
             <td style="padding:.75rem;">Architecture</td>
@@ -58,47 +60,51 @@
           <tr>
             <td style="padding:.75rem;">Availability</td>
             <td style="padding:.75rem;">Open weights</td>
-            <td style="padding:.75rem;">DeepMind tooling released alongside paper</td>
+            <td style="padding:.75rem;">Hosted API, free for non-commercial use; model code in a separate repository</td>
           </tr>
         </tbody>
       </table>
 
-      <p>The performance improvement on variant-effect prediction benchmarks is the most clinically relevant advance. Predicting which non-coding variants affect gene regulation is one of the hardest problems in human genetics — most variants identified in GWAS studies are non-coding, and understanding their functional consequences requires precisely the kind of long-range regulatory modelling that AlphaGenome was designed for.</p>
+      <p>The performance improvement on variant-effect prediction benchmarks is the most clinically relevant advance. Predicting which non-coding variants affect gene regulation is one of the hardest problems in human genetics — most variants identified in GWAS studies are non-coding, and understanding their functional consequences requires precisely the kind of long-range regulatory modelling that AlphaGenome was designed for. In the Nature paper, AlphaGenome matches or exceeds the strongest available external models in 25 of 26 evaluations of variant effect prediction (the June 2025 preprint reported 24 of 26). That is a statement about the benchmarks the authors chose: a strong result, not a guarantee for your locus or cell type.</p>
 
-      <pre><code># AlphaGenome usage (DeepMind Python API)
-# Installation and weights from DeepMind's release
+      <div class="callout tip">
+        <strong><i data-lucide="info" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Update (November 2026)</strong>
+        <ul>
+          <li><strong>AlphaGenome Atlas.</strong> Google DeepMind released pre-computed in silico mutagenesis for about 9 billion possible human single-nucleotide variants, with variant effect scores and an AlphaGenome Variant Impact (AVI) score, through a zero-code website and the API (Cheng et al., 2026, medRxiv preprint).</li>
+          <li><strong>AlphaGenome 2.</strong> Released on 11 November 2026 (Gayoso et al., 2026, bioRxiv preprint), it is a conditional model: it predicts effects in specific human cell types and states, can be conditioned on your own human scRNA-seq data, and can impute unobserved modalities across 1 Mb sequences. It was trained on over 100 million single-cell profiles across 68 tissues and is available through the API for non-commercial research. Both of these are preprints, so their claims have not been through peer review yet (source: deepmind.google/blog and the <code>alphagenome</code> repository README).</li>
+        </ul>
+      </div>
 
-from alphagenome import AlphaGenome, one_hot_encode
-import numpy as np
+      <p>The example below is the quick-start from the official repository (github.com/google-deepmind/alphagenome, checked November 2026), which uses AlphaGenome 2. The <code>alphagenome</code> package is a client for the hosted API: the model runs on DeepMind's servers and you need an API key. The documentation (alphagenomedocs.com) has tutorials for predictions, variant scoring, plotting and the Atlas, and a guide for migrating from AlphaGenome 1.</p>
 
-# Load pretrained model
-model = AlphaGenome.from_pretrained()
+      <pre><code># pip install alphagenome
+from alphagenome.data import genome
+from alphagenome.models.v2 import dna_client
 
-# Predict regulatory outputs from a 1 Mb sequence
-sequence = "ATCG..."  # 1,000,000 characters
-x = one_hot_encode(sequence)
+dna_model = dna_client.create('YOUR_API_KEY')
 
-predictions = model.predict(x)
-# Returns dict with keys:
-# 'gene_expression': tissue-specific expression
-# 'chromatin': accessibility tracks
-# 'splicing': splice site usage
-# 'contacts': 3D chromatin contacts
-# 'variant_effects': ISM scores
+# Choose a condition: CD14-positive monocytes in blood.
+condition = 'UBERON:0000178_CL:0001054'
 
-# Variant effect prediction (in silico mutagenesis)
-variant_effects = model.predict_variant_effect(
-    sequence=sequence,
-    position=500000,  # variant position within the sequence
-    ref='A',
-    alt='G'
+# Select a genomic region: center a 1 Mb interval on the variant.
+variant = genome.Variant(
+    chromosome='chr2',
+    position=219243701,
+    reference_bases='C',
+    alternate_bases='T',
 )
-print("Predicted regulatory effect:")
-print(variant_effects)</code></pre>
+interval = variant.reference_interval.resize(dna_client.SEQUENCE_LENGTH_1MB)
+
+# Score the variant across all recommended scorers.
+scores = dna_model.score_variant(
+    interval=interval,
+    variant=variant,
+    condition=condition,
+)</code></pre>
 
       <div class="callout tip">
         <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> When to use AlphaGenome vs Enformer</strong>
-        <p>For most research tasks today, Enformer remains practical and well-documented with an established community. AlphaGenome is the right choice when you need the most accurate variant effect predictions, when you need to predict splicing alongside expression, or when your regulatory element is beyond Enformer's 200 kb window. For learning and exploration, start with Enformer — the concepts transfer directly to AlphaGenome.</p>
+        <p>For most research tasks today, Enformer remains practical and well-documented with an established community. AlphaGenome is the better fit when variant effect prediction is the goal, when you need splicing or 3D contacts alongside expression, or when your regulatory element is beyond Enformer's window (a 196,608 bp input, so about ±98 kb around the predicted position). Read the AlphaGenome Terms of Use first: the free API is for non-commercial use, its outputs should not be used to train other machine-learning models, and predictions must not be used for clinical decision-making. For learning and exploration, start with Enformer — the concepts transfer directly to AlphaGenome.</p>
       </div>
 
       <h2>Multi-Omics AI — Integrating Multiple Data Types</h2>
@@ -109,7 +115,9 @@ print(variant_effects)</code></pre>
       <p>MOFA+ (Multi-Omics Factor Analysis, Argelaguet et al., 2020) is the conceptual starting point for multi-omics integration. Think of it as PCA extended to multiple data types simultaneously. It learns a set of latent factors, each of which explains correlated variation across all measured modalities.</p>
       <p>A factor might capture variation that is visible in both RNA-seq and ATAC-seq data — regulatory activity at a set of loci that drives transcription of a set of genes. Another factor might capture variation visible only in RNA-seq — perhaps post-transcriptional regulation that does not leave an ATAC-seq signature. MOFA+ can distinguish these.</p>
 
-      <pre><code>pip install mofapy2
+      <pre><code># Illustrative sketch, not verified against the current mofapy2 documentation.
+# Check the mofapy2 docs for the exact input layout that set_data_df expects before running.
+# pip install mofapy2
 
 from mofapy2.run.entry_point import entry_point
 import pandas as pd
@@ -169,16 +177,25 @@ model.train(max_epochs=400)
 # Get joint latent representation
 adata.obsm['X_totalVI'] = model.get_latent_representation()
 
-# Impute protein expression for all cells
-# (useful when protein data is missing or noisy)
-protein_imputed = model.get_protein_foreground_probability()
-print(f"Imputed protein shape: {protein_imputed.shape}")</code></pre>
+# Denoised (normalised) expression for RNA and protein: a tuple of two tables.
+# This is the output to use as a denoised or imputed protein estimate.
+rna_denoised, protein_denoised = model.get_normalized_expression()
+print(f"Denoised protein shape: {protein_denoised.shape}")
+
+# Foreground probability: the probability that each protein measurement is real
+# signal rather than background (for example non-specific antibody binding).
+# It is a value between 0 and 1, not an expression level.
+protein_fg = model.get_protein_foreground_probability()
+print(f"Foreground probability shape: {protein_fg.shape}")</code></pre>
 
       <h3>MultiVI — RNA and ATAC Together</h3>
       <p>MultiVI (Ashuach et al., Nature Methods 2023) extends scVI to paired single-cell multi-omics data — specifically the 10x Multiome protocol that simultaneously measures gene expression and chromatin accessibility in the same cell. It is the most directly relevant multi-omics tool for students working with modern single-cell data.</p>
       <p>MultiVI learns a joint latent representation across RNA and ATAC modalities, enables imputation of missing modalities, and can be used for batch integration across experiments that measured different combinations of modalities — some measured RNA only, some ATAC only, some both.</p>
 
-      <pre><code>import scvi
+      <pre><code># Illustrative sketch, not verified against the current scvi-tools documentation.
+# Check the scvi-tools MultiVI tutorial for the expected AnnData layout (how the RNA
+# genes and ATAC regions are stored) and the current setup arguments before running.
+import scvi
 
 # Setup 10x Multiome data
 scvi.model.MULTIVI.setup_anndata(
@@ -226,9 +243,9 @@ from torch_geometric.datasets import PPI
 import pandas as pd
 import numpy as np
 
-# Load STRING interactions (threshold confidence >= 700)
+# Load STRING interactions (threshold confidence &gt;= 700)
 ppi = pd.read_csv('9606.protein.links.v12.0.txt', sep=' ')
-ppi = ppi[ppi['combined_score'] >= 700]
+ppi = ppi[ppi['combined_score'] &gt;= 700]
 
 # Map protein names to integer indices
 proteins = list(set(ppi['protein1'].tolist() +
@@ -241,15 +258,23 @@ edge_index = torch.tensor([
     [idx_map[p] for p in ppi['protein2']]
 ], dtype=torch.long)
 
-# Node features: one-hot encoding of GO terms, or sequence embeddings
-node_features = torch.FloatTensor(...)   # (n_proteins, n_features)
-labels        = torch.LongTensor(...)    # protein function classes
+# Node features: sequence-derived embeddings, for example from a protein language model.
+# Do NOT build features from GO terms or any annotation the labels come from (see the warning below).
+node_features = torch.FloatTensor(...)   # placeholder: (n_proteins, n_features)
+labels        = torch.LongTensor(...)    # placeholder: protein function classes
 
 graph = Data(x=node_features, edge_index=edge_index, y=labels)
 print(graph)</code></pre>
 
+      <div class="callout warning">
+        <strong><i data-lucide="alert-triangle" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Label leakage</strong>
+        <p>Here the labels are protein function classes. If the node features were one-hot GO terms (or any other functional annotation the labels are derived from), the network could read the answer from its own input and would look excellent while learning nothing from the graph. Use features that are independent of the labels, such as sequence-derived embeddings. Leakage can also come from the data split and the graph: homologous proteins share labels and neighbours, so a random split of proteins overstates accuracy (split by sequence similarity or protein family instead), and STRING's curated-database and text-mining channels may already encode the function you are predicting.</p>
+      </div>
+
       <h3>Graph Convolutional Network for Protein Function Prediction</h3>
-      <pre><code>class ProteinGCN(torch.nn.Module):
+      <pre><code># Illustrative scaffold: n_classes, train_mask, test_mask and evaluate() are
+# placeholders that you must define (and the split must avoid leakage, see above).
+class ProteinGCN(torch.nn.Module):
     def __init__(self, in_channels, hidden_channels, out_channels):
         super().__init__()
         self.conv1 = GCNConv(in_channels, hidden_channels)
@@ -350,7 +375,7 @@ class ProteinGAT(torch.nn.Module):
         <button class="quiz-option" data-value="b">It processes shorter sequences more accurately</button>
         <button class="quiz-option" data-value="c">It predicts multiple regulatory modalities (expression, chromatin, splicing, 3D contacts, variant effects) from up to 1 Mb of sequence in a single unified model</button>
         <button class="quiz-option" data-value="d">It is faster to run than Enformer</button>
-        <div class="quiz-explanation" data-text="AlphaGenome extends Enformer in two key ways: longer context (up to 1 Mb vs ~200 kb) and multimodal prediction (expression plus chromatin, splicing, 3D genome organisation, and variant effects all from one model). The unified multimodal prediction allows the model to learn correlations between regulatory layers."></div>
+        <div class="quiz-explanation" data-text="AlphaGenome extends Enformer in two key ways: longer context (up to 1 Mb vs ~200 kb) and broader prediction from one model (Enformer already predicted expression and chromatin tracks; AlphaGenome adds splicing and 3D genome organisation and scores variant effects). Predicting several regulatory layers together lets one model be applied to all of them."></div>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="a">

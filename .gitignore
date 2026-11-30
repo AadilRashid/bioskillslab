@@ -1,1 +1,8 @@
 ﻿api/config.php
+*.bak
+*.log
+node_modules/
+.env
+.vscode/
+*.sql
+!api/schema.sql

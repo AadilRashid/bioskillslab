@@ -1,0 +1,63 @@
+<div class="module-page">
+  <div class="module-header">
+    <h1><i data-lucide="shield-check" style="width:28px;height:28px;display:inline;vertical-align:middle;margin-right:.5rem;"></i> Privacy &amp; Data</h1>
+    <div class="meta">
+      <span><i data-lucide="calendar" style="width:14px;height:14px;display:inline;vertical-align:middle;"></i> Last updated 30 November 2026</span>
+      <span><i data-lucide="tag" style="width:14px;height:14px;display:inline;vertical-align:middle;"></i> What the site stores, where, and how to ask for deletion</span>
+    </div>
+  </div>
+
+  <div class="lesson">
+
+    <div class="callout warning">
+      <strong>Note for the site owner</strong>
+      <p>This page was written from the way the site is built. Please review it before relying on it, and check it against the live server configuration (database contents, session settings, any payment or donation links, and the applicable data-protection law). It is not legal advice.</p>
+    </div>
+
+    <h2>The short version</h2>
+    <p>BioSkills Lab is a free course site. You can read every lesson without an account. Your browser keeps a few small settings and progress records. If you create an account, the server stores the details listed below. The site uses no analytics and no advertising cookies.</p>
+
+    <h2>Stored in your browser</h2>
+    <p>The site uses your browser's <code>localStorage</code>. These values stay on your device and you can remove them at any time by clearing site data in your browser settings.</p>
+    <ul>
+      <li><code>bsl_progress</code>: which lessons and quizzes you have completed, used for the progress bar.</li>
+      <li><code>bsl_theme</code>: your choice of dark or light theme.</li>
+      <li><code>bsl_course</code>: the course you selected last.</li>
+      <li><code>bsl_comment_tokens</code>: tokens for comments posted from this browser.</li>
+    </ul>
+
+    <h2>Stored on the server if you create an account</h2>
+    <p>Accounts, exams and comments use a PHP and MariaDB back end. An account stores:</p>
+    <ul>
+      <li>your username and the display name that is printed on your certificates;</li>
+      <li>an optional email address;</li>
+      <li>a password hash (the password itself is not stored in readable form) and a recovery phrase for account recovery;</li>
+      <li>your exam attempts and any certificates issued to you;</li>
+      <li>the email address you give if you subscribe to the newsletter;</li>
+      <li>comments you post, together with the name you gave when posting.</li>
+    </ul>
+    <p>Certificates can be checked by other people on the <a href="#/verify">Verify Certificate</a> page, so the name printed on a certificate is shown to whoever holds its verification details.</p>
+
+    <h2>Cookies</h2>
+    <p>The server uses a PHP session cookie to keep you signed in and to tie exam attempts to your session. PHP names this cookie <code>PHPSESSID</code> unless the server is configured otherwise. The site sets no analytics cookies and no advertising cookies.</p>
+
+    <h2>Third-party services</h2>
+    <p>Loading the site contacts these services, which receive your IP address and browser details under their own policies:</p>
+    <ul>
+      <li><strong>Google Fonts</strong> (<code>fonts.googleapis.com</code> and <code>fonts.gstatic.com</code>) for the Inter, JetBrains Mono and Caveat typefaces.</li>
+      <li><strong>unpkg</strong> (<code>unpkg.com</code>) for the Lucide icon library. The site still works if it cannot be reached, only without icons.</li>
+      <li><strong>GitHub</strong>, which hosts the project repository and is used for discussions, and <strong>Google Colab</strong>, which opens when you follow a notebook link. Nothing is sent to them unless you follow those links.</li>
+    </ul>
+
+    <h2>Deleting your data</h2>
+    <p>To have your account and its data deleted, or to ask what is stored about you, email <a href="mailto:contact@bioskillslab.dev">contact@bioskillslab.dev</a> from the address on the account, or include your username. Include the display name you used for any comments or certificates you want removed.</p>
+
+    <h2>Changes to this page</h2>
+    <p>This page was last updated on 30 November 2026. Changes are made in the project repository on <a href="https://github.com/AadilRashid/bioskillslab" target="_blank" rel="noopener">GitHub</a>.</p>
+
+    <div class="module-nav">
+      <button type="button" class="nav-btn" onclick="navigate('credits')">Sources &amp; Credits</button>
+      <button type="button" class="nav-btn" onclick="navigate('home')">Home</button>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,347 @@
+﻿/* ==========================================================================
+   BioSkills Lab: shell styles for the 2027 update.
+   Loaded after css/style.css. Additive only: keeps the existing colour identity
+   and defines the classes/ids that index.html uses but style.css lacks.
+   ========================================================================== */
+
+/* ---- Theme tokens (new, additive) ---------------------------------------
+   "ink" colours are the text-safe variants of the accent colours. In the dark
+   theme they equal the normal colours; in the light theme they are darker so
+   small text and focus rings keep enough contrast on white. */
+:root {
+  color-scheme: dark;
+  --ring: var(--accent);
+  --accent-ink: var(--accent);
+  --green-ink: var(--green);
+  --purple-ink: var(--purple);
+  --orange-ink: var(--orange);
+  --red-ink: var(--red);
+  --backdrop: rgba(2, 6, 23, .62);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --ring: #0369a1;
+  --accent-ink: #0369a1;
+  --green-ink: #15803d;
+  --purple-ink: #6d28d9;
+  --orange-ink: #c2410c;
+  --red-ink: #b91c1c;
+  --backdrop: rgba(15, 23, 42, .45);
+}
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 4.5rem; }
+img, svg, video, canvas { max-width: 100%; }
+img { height: auto; }
+@supports (height: 100dvh) {
+  body, .app { min-height: 100dvh; }
+}
+
+/* ---- Utilities ---------------------------------------------------------- */
+.sr-only,
+#routeAnnouncer {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Skip link: hidden until it receives keyboard focus */
+.skip-link {
+  position: fixed;
+  top: .5rem;
+  left: .5rem;
+  z-index: 2000;
+  padding: .65rem 1.1rem;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #0f172a;
+  font-weight: 700;
+  font-size: .9rem;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
+  transform: translateY(-220%);
+  transition: transform .15s ease;
+}
+.skip-link:hover { color: #0f172a; background: var(--accent-hover); }
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: translateY(0);
+  color: #0f172a;
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* Shown only when JavaScript is off */
+.noscript-msg {
+  padding: 1rem 1.5rem;
+  background: rgba(251, 146, 60, .14);
+  border-bottom: 2px solid var(--orange);
+  color: var(--text);
+  text-align: center;
+  font-weight: 600;
+}
+
+/* ---- Brand -------------------------------------------------------------- */
+.brand-bio { font-family: 'Caveat', cursive; font-weight: 700; color: var(--green-ink); }
+.brand-rest { font-weight: 700; }
+
+/* ---- Focus: visible rings everywhere ----------------------------------- */
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.comment-form input:focus-visible,
+.comment-form textarea:focus-visible,
+.terminal-input:focus-visible,
+#courseSelector:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+/* Containers with overflow clip an outside ring, so draw it inside */
+.sidebar-nav a:focus-visible,
+.tab-btn:focus-visible { outline-offset: -2px; }
+.quiz-option:focus-visible { outline-offset: 1px; }
+.module-card:focus-visible { outline-offset: 3px; border-color: var(--ring); }
+.terminal:focus-within { border-color: var(--ring); }
+/* The main region is focused by script after navigation; no ring on that */
+#content:focus,
+#content:focus-visible { outline: none; }
+
+/* ---- Sidebar polish ----------------------------------------------------- */
+.sidebar { overscroll-behavior: contain; }
+.sidebar-nav .nav-section { margin-top: .35rem; padding: .85rem 1.5rem .3rem; }
+.sidebar-nav > .nav-section {
+  margin-top: 1rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+.sidebar-nav .nav-section[data-part="1"] { color: var(--accent-ink); }
+.sidebar-nav .nav-section[data-part="2"] { color: var(--purple-ink); }
+.sidebar-nav .nav-section[data-part="3"] { color: var(--green-ink); }
+.sidebar-nav .nav-section[data-part="4"] { color: var(--orange-ink); }
+.sidebar-nav .nav-section[data-part="extras"] { color: var(--red-ink); }
+.sidebar-nav a[data-part="1"] svg { color: var(--accent-ink); }
+.sidebar-nav a[data-part="2"] svg { color: var(--purple-ink); }
+.sidebar-nav a[data-part="3"] svg { color: var(--green-ink); }
+.sidebar-nav a[data-part="4"] svg { color: var(--orange-ink); }
+.sidebar-nav a[data-part="extras"] svg { color: var(--red-ink); }
+.sidebar-nav a { line-height: 1.35; }
+
+/* Current page (set by the router as aria-current) */
+.sidebar-nav a[aria-current]:not([aria-current="false"]) {
+  color: var(--text);
+  background: var(--bg-card-hover);
+  border-left-color: var(--accent);
+  font-weight: 600;
+}
+
+/* ---- Top bar: breadcrumb, search trigger, buttons ---------------------- */
+.breadcrumb a { color: var(--text-muted); }
+.breadcrumb a:hover { color: var(--text); text-decoration: underline; }
+.breadcrumb [aria-current] { color: var(--text); }
+
+.search-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: .4rem .75rem;
+  border-radius: 8px;
+  font: inherit;
+  font-size: .85rem;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background .2s, border-color .2s, color .2s;
+}
+.search-trigger:hover { background: var(--bg-card-hover); border-color: var(--accent); color: var(--text); }
+.search-trigger svg { flex-shrink: 0; }
+.search-trigger .search-label { white-space: nowrap; }
+.search-trigger kbd {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: .7rem;
+  line-height: 1.4;
+  padding: .1rem .4rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* ---- Main column and footer -------------------------------------------- */
+.main { display: flex; flex-direction: column; }
+.content { width: 100%; flex: 1 0 auto; }
+
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1.25rem;
+  padding: 1.5rem 2rem;
+  margin-top: 3rem;
+  border-top: 1px solid var(--border);
+  font-size: .8rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.site-footer a { color: var(--text-muted); text-decoration: underline; text-underline-offset: 3px; }
+.site-footer a:hover { color: var(--accent-ink); }
+
+/* ---- Lesson text: readable line length (about 72ch) -------------------- */
+.lesson p,
+.lesson li,
+.lesson dd { max-width: 72ch; overflow-wrap: break-word; }
+.lesson .callout { max-width: calc(72ch + 2.5rem); }
+.lesson h3 { color: var(--accent-ink); }
+.lesson a:not([class]) { color: var(--accent-ink); text-underline-offset: 3px; }
+.lesson a:not([class]):hover { text-decoration: underline; }
+.lesson p code,
+.lesson li code { overflow-wrap: anywhere; }
+.lesson pre,
+.module-page pre { max-width: 100%; overflow-x: auto; }
+.lesson pre code,
+.module-page pre code { white-space: pre; overflow-wrap: normal; }
+.lesson img { max-width: 100%; height: auto; }
+.tab-btn.active { color: var(--accent-ink); border-bottom-color: var(--accent-ink); }
+.module-nav { flex-wrap: wrap; gap: .75rem; }
+
+/* ---- Light theme parity -------------------------------------------------- */
+[data-theme="light"] .sidebar { box-shadow: 1px 0 0 var(--border); }
+[data-theme="light"] .search-trigger kbd { background: var(--bg-card-hover); }
+[data-theme="light"] .quiz-explanation.correct-exp { color: var(--green-ink); }
+[data-theme="light"] .quiz-explanation.wrong-exp { color: var(--red-ink); }
+[data-theme="light"] .quiz-option:hover { background: var(--bg-card-hover); }
+[data-theme="light"] .module-header { background: linear-gradient(135deg, rgba(14, 165, 233, .08), rgba(139, 92, 246, .07)); }
+[data-theme="light"] .skip-link { box-shadow: 0 6px 24px rgba(15, 23, 42, .25); }
+[data-theme="light"] ::selection { background: rgba(14, 165, 233, .25); }
+[data-theme="light"] ::-webkit-scrollbar-thumb { background: #cbd5e1; }
+
+/* ==========================================================================
+   Responsive: the sidebar becomes an off-canvas drawer under 900px.
+   #menuBtn toggles the class "open" on #sidebar.
+   ========================================================================== */
+@media (max-width: 900px) {
+  .sidebar {
+    width: min(var(--sidebar-w), 86vw);
+    transform: translateX(-100%);
+    visibility: hidden; /* closed drawer must not be reachable by keyboard */
+    transition: transform .3s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .3s;
+    overflow-x: hidden;
+  }
+  .sidebar.open {
+    transform: translateX(0);
+    visibility: visible;
+    box-shadow: 8px 0 40px rgba(0, 0, 0, .35);
+    transition: transform .3s cubic-bezier(.22, 1, .36, 1), visibility 0s linear 0s;
+  }
+  /* Backdrop behind the open drawer (a tap on it reaches the document) */
+  body:has(#sidebar.open)::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: var(--backdrop);
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+  }
+  body:has(#sidebar.open) { overflow: hidden; }
+
+  .main { margin-left: 0; }
+  .menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+  .menu-btn:hover { background: var(--bg-card-hover); }
+
+  /* Top bar wraps cleanly instead of overflowing */
+  .topbar { flex-wrap: wrap; gap: .5rem .75rem; padding: .5rem 1rem; }
+  .topbar-left { flex: 1 1 10rem; min-width: 0; gap: .5rem; }
+  .topbar-right { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-left: auto; }
+  .breadcrumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .search-trigger kbd { display: none; }
+  .search-trigger,
+  .theme-toggle { min-height: 40px; }
+  .progress-ring .bar { width: 80px; }
+
+  .content { padding: 1.25rem 1rem; }
+  .site-footer { padding: 1.25rem 1rem; margin-top: 2rem; }
+
+  /* Wide tables scroll inside themselves; code blocks already scroll */
+  .lesson table,
+  .module-page table,
+  .content table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .lesson p,
+  .lesson li,
+  .lesson .callout { max-width: none; }
+}
+
+@media (max-width: 640px) {
+  .search-trigger .search-label { display: none; }
+  .search-trigger { padding: .4rem .65rem; }
+  .progress-ring .bar { width: 56px; }
+  .module-nav { flex-direction: column; }
+  .module-nav .nav-btn { justify-content: center; }
+}
+
+/* Tables on desktop: keep inside the column */
+.lesson table { max-width: 100%; }
+
+/* ==========================================================================
+   Reduced motion: no animation, no smooth scrolling
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  *, *::before, *::after {
+    animation: none !important;
+    transition-duration: .001ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+  .hero-btn:hover,
+  .hero-btn:active,
+  .module-card:hover,
+  .module-card:active { transform: none !important; }
+  .module-card:hover .icon svg { transform: none !important; }
+}
+
+/* ==========================================================================
+   Print: lesson text only
+   ========================================================================== */
+@media print {
+  html, html[data-theme] {
+    --bg: #fff; --bg-card: #fff; --bg-card-hover: #fff;
+    --text: #000; --text-muted: #333; --border: #bbb; --code-bg: #f4f4f4;
+    --accent: #0b4f7a; --accent-ink: #0b4f7a; --ring: #0b4f7a;
+    color-scheme: light;
+  }
+  .sidebar, .topbar, .site-footer, .skip-link, .noscript-msg, #routeAnnouncer,
+  #authModal, .menu-btn, .search-trigger, .theme-toggle, .progress-ring,
+  .tabs, .module-nav, .terminal, .quiz-reset, .comment-form { display: none !important; }
+  body { background: #fff !important; color: #000 !important; font-size: 11pt; line-height: 1.5; }
+  body::before { display: none !important; }
+  .app, .main { display: block; margin: 0 !important; }
+  .content { max-width: none; padding: 0; width: auto; }
+  .content > * { animation: none !important; }
+  .module-header { background: none; border: none; border-bottom: 1px solid #999; border-radius: 0; padding: 0 0 .5rem; }
+  .lesson p, .lesson li, .lesson .callout { max-width: none; }
+  .lesson pre {
+    white-space: pre-wrap;
+    overflow: visible;
+    word-break: break-word;
+    background: #f4f4f4 !important;
+    color: #000 !important;
+    border: 1px solid #999;
+  }
+  .lesson pre code { white-space: pre-wrap; }
+  .lesson .callout { background: none !important; border: 1px solid #999; border-left-width: 4px; }
+  .lesson h2, .lesson h3 { break-after: avoid; page-break-after: avoid; color: #000; }
+  pre, table, .callout, .quiz-question, img { break-inside: avoid; page-break-inside: avoid; }
+  .lesson a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .85em; word-break: break-all; }
+  a { color: #0b4f7a; text-decoration: underline; }
+}

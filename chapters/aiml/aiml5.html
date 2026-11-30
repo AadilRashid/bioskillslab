@@ -19,7 +19,7 @@
 
       <h2>The Biological Question</h2>
       <p>Two scenarios that look similar but require completely different approaches:</p>
-      <p><strong>Scenario A:</strong> You have gene expression profiles from 500 tumour samples, each labelled with its cancer subtype from pathology reports. You want to build a model that predicts cancer subtype for new samples.</p>
+      <p><strong>Scenario A:</strong> You have gene expression profiles from 500 tumour samples, each labelled with its cancer type from pathology reports. You want to build a model that predicts cancer type for new samples.</p>
       <p><strong>Scenario B:</strong> You have single-cell RNA-seq data from 20,000 cells. You have no labels. You want to discover what cell types are present.</p>
       <p>Scenario A is supervised learning. Scenario B is unsupervised learning. The distinction determines which algorithms you can use, how you evaluate results, and what biological claims you can make.</p>
 
@@ -41,14 +41,14 @@
       <h3>Where Labels Come From in Biology</h3>
       <p>Labels come from experiments, clinical records, or expert annotation. Some examples:</p>
       <ul>
-        <li>Cancer subtype from pathology reports or molecular profiling panels</li>
+        <li>Cancer type from pathology reports or molecular profiling panels</li>
         <li>Tumour vs normal from surgical annotation</li>
         <li>Cell type from fluorescence-activated cell sorting (FACS) with antibody markers</li>
         <li>Regulatory element vs non-regulatory from ChIP-seq or ATAC-seq experiments</li>
         <li>Pathogenic variant from ClinVar or functional assays</li>
         <li>Drug responder vs non-responder from clinical trial outcomes</li>
       </ul>
-      <p>The quality of labels is a ceiling on model quality. If two pathologists disagree on cancer subtype for 20% of cases, a model trained on those labels cannot reliably exceed 80% accuracy — not because of algorithmic limitations, but because the labels themselves are inconsistent.</p>
+      <p>The quality of labels is a ceiling on model quality. If two pathologists disagree on cancer type for 20% of cases, a model trained on those labels cannot reliably exceed 80% accuracy — not because of algorithmic limitations, but because the labels themselves are inconsistent.</p>
 
       <h3>Key Supervised Algorithms — A Preview</h3>
       <p>You will build models with all of these in Chapters 7-10. Here is the conceptual introduction:</p>
@@ -170,7 +170,7 @@
 
       <div style="background:linear-gradient(135deg,rgba(56,189,248,.08),rgba(167,139,250,.08));border:1px solid var(--accent);border-radius:12px;padding:1.25rem;margin:1.5rem 0;">
         <p style="font-weight:600;margin:0;"><i data-lucide="target" style="width:16px;height:16px;display:inline;vertical-align:middle;margin-right:.5rem;"></i> Running Question</p>
-        <p style="color:var(--text-muted);font-size:.9rem;margin:.5rem 0 0;">Our cancer subtype prediction task is supervised — we have labels from clinical records. But Chapter 7 will start with PCA on TCGA data, unsupervised, to see whether the subtypes separate before we train any classifier. If they do not, no classifier will reliably learn them.</p>
+        <p style="color:var(--text-muted);font-size:.9rem;margin:.5rem 0 0;">Our cancer type prediction task is supervised — we have labels from clinical records. But Chapter 7 will start with PCA on TCGA data, unsupervised, to see whether the subtypes separate before we train any classifier. If they do not, no classifier will reliably learn them.</p>
       </div>
 
       <div class="module-nav">

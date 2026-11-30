@@ -46,7 +46,7 @@ its known role in [pathway]. We confirmed this hypothesis."
 (But you only looked at GENE_X because it came up in your analysis)</code></pre>
 
       <h2>Trap 3: Ignoring Multiple Testing</h2>
-      <p>Already covered in Chapter 7, but worth repeating: using raw p-values on genome-wide data is wrong. Always use adjusted p-values. Always.</p>
+      <p>Already covered in Chapter 7, but worth repeating: when you run many simultaneous tests, calling hits from raw p-values is misleading. Use adjusted p-values, or a pre-specified multiple-testing-aware threshold such as 5 × 10⁻⁸ in GWAS.</p>
 
       <h2>Trap 4: Confusing Statistical and Biological Significance</h2>
       <p>Already covered in Chapter 6. A tiny effect can be statistically significant with enough samples. Always report effect sizes.</p>
@@ -85,10 +85,13 @@ Right:
 
       <h2>Trap 8: Ignoring Assumptions</h2>
       <p>Every statistical test has assumptions. Violating them gives wrong p-values.</p>
-      <pre><code>t-test assumes:     Gaussian data, equal variances
+      <pre><code>t-test assumes:     Gaussian data (or a large enough n), independent observations.
+                    Welch's t-test (R's default) does not assume equal variances
 ANOVA assumes:      Gaussian data, equal variances, independence
 Pearson r assumes:  Linear relationship, no outliers
-Chi-squared assumes: Expected counts > 5 in each cell
+Chi-squared assumes: Independent observations and large enough expected counts.
+                    Rule of thumb (Cochran): no expected count below 1 and at
+                    most 20% of cells below 5; otherwise consider Fisher's exact test
 
 Always check your assumptions before interpreting results.</code></pre>
 
@@ -149,7 +152,7 @@ with larger samples typically show smaller effects.</code></pre>
         <button class="quiz-option" data-value="b">Proof the treatment works</button>
         <button class="quiz-option" data-value="c">A batch effect</button>
         <button class="quiz-option" data-value="d">Survivorship bias</button>
-        <div class="quiz-explanation" data-text="Selecting extreme values guarantees regression to the mean on the next measurement. Without a control group selected the same way, you can't distinguish treatment effect from regression to the mean."></div>
+        <div class="quiz-explanation" data-text="Selecting extreme values makes regression to the mean expected on the next measurement, because part of what made them extreme was random noise. Without a control group selected the same way, you can't distinguish treatment effect from regression to the mean."></div>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="d">

@@ -24,310 +24,332 @@
       <p>The task is cell type annotation. The representations are PCA, scVI, and Geneformer. The classifier is the same for all three. The only thing that changes is the embedding. At the end, you will have an answer — your answer, computed on your machine — to the question that defines this course.</p>
 
       <h2>The Dataset</h2>
-      <p>We use the PBMC benchmark dataset from Luecken et al. (2022), the single-cell integration benchmarking (scIB) study published in Nature Methods. This dataset was collected specifically to benchmark representation learning and integration methods, making it ideal for evaluating foundation models.</p>
+      <p>We use benchmark data from the single-cell integration benchmarking (scIB) study of Luecken et al. (2022), published in Nature Methods. It was assembled to test integration and representation-learning methods across batches, which makes it a reasonable testbed for comparing PCA, scVI, and a foundation model.</p>
 
-      <pre><code>Dataset:    scIB PBMC Benchmarking Dataset
-Source:     Luecken et al., Nature Methods 2022
-Cells:      ~14,000 PBMCs
-Donors:     10 donors (batch variable)
-Cell types: CD4 T, CD8 T, NK, B cell, Monocyte, Dendritic, Plasma
-Platform:   10x Chromium
+      <pre><code>Dataset:    scIB benchmark data (Luecken et al., Nature Methods 2022)
 Access:     figshare.com/ndownloader/files/24539842
 Format:     AnnData (.h5ad)
-Size:       ~150 MB</code></pre>
+Columns:    this lesson ASSUMES obs['cell_type'] (label) and obs['batch'] (donor or sample)
 
-      <p>This dataset has several properties that make it ideal for the capstone. It has real batch effects across 10 donors, so scVI's batch correction can actually demonstrate its value. The cell types are well-characterised with high-confidence labels. And because it was explicitly used to benchmark representation methods in a published study, you can compare your results to Table 1 of the Luecken et al. paper.</p>
+Cell count, donor count, cell-type list and file size are deliberately NOT
+quoted here. We could not verify them against the dataset documentation.
+Print them yourself in Step 1 and record them in your report.</code></pre>
+
+      <div class="callout warning">
+        <strong><i data-lucide="alert-triangle" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Trust the printout, not the prose</strong>
+        <p>The dataset is useful for this capstone only if it has what the design needs: several batches (so you can test scVI's batch handling and hold whole batches out) and curated cell-type labels. Step 1 checks both. The scIB paper scores integration methods with its own batch-removal and biological-conservation metrics. We could not verify that it reports a kNN annotation accuracy for PCA, scVI, or Geneformer, so there is no published kNN number to match your results against.</p>
+      </div>
 
       <h2>Experimental Design</h2>
-      <p>The design is deliberately simple. Three representations, one classifier, one evaluation protocol. The simplicity is the point — it isolates the representation as the only variable.</p>
+      <p>The design is deliberately simple. Three representations, one classifier, two evaluation protocols. The simplicity is the point: it isolates the representation as the only variable.</p>
 
       <pre><code>For each representation method (PCA, scVI, Geneformer):
 
   1. Extract embeddings for all cells
-  2. Split into 80% train / 20% test (stratified by cell type)
-  3. Train a k-Nearest Neighbour classifier (k=15) on train embeddings
+       (PCA and scVI use the SAME 2,000 highly variable genes;
+        Geneformer takes all genes, because its tokenizer expects them)
+  2. Evaluate on TWO splits, identical for every method:
+       A. Random split: 80% train / 20% test, stratified by cell type (baseline)
+       B. Batch-held-out split: whole batches (donors) are test-only
+  3. Train a k-Nearest Neighbour classifier (k=15, cosine) on train embeddings
   4. Predict cell types on test embeddings
-  5. Compute: Accuracy, Macro-F1, per-class F1
-  6. Measure: wall-clock runtime, memory usage
-  7. Visualise: UMAP of embeddings coloured by cell type and donor
+  5. Compute: Accuracy and Macro-F1 for each split (per-class F1 for split A)
+  6. Measure: wall-clock runtime
+  7. Visualise: UMAP of embeddings coloured by cell type and by batch
 
 Record all results in a comparison table.
 Final question: which method would you deploy in a real analysis, and why?</code></pre>
 
-      <h2>Step 0: Setup</h2>
-      <pre><code>pip install scanpy scvi-tools geneformer anndata scikit-learn umap-learn
-pip install memory_profiler psutil
+      <div class="callout tip">
+        <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Why two splits?</strong>
+        <p>In a random cell-level split, cells from the same donor land in both train and test. Donor-specific signal then helps the classifier on the test cells, so the score partly measures "recognise a cell from a donor you have already seen". This is the leakage that Chapter 6 warns about. Split B keeps whole batches out of training and asks the question you care about in practice: does annotation transfer to a new donor? Expect the two tables to differ, usually with lower held-out scores, and the ranking of the methods can change. The gap between A and B is itself a result: it shows how much batch signal each representation still carries. If <code>obs['batch']</code> turns out to be a sample or a study rather than a donor, split B is "leave-batch-out", which is still stricter than a random split.</p>
+      </div>
 
-import scanpy as sc
-import scvi
+      <h2>Step 0: Setup</h2>
+      <pre><code># Install, then RESTART the runtime (scvi-tools pulls in many dependencies)
+pip install scanpy scvi-tools anndata scikit-learn umap-learn scikit-misc
+# scikit-misc is required by highly_variable_genes(flavor='seurat_v3')  (scanpy docs, November 2026)
+
+# Geneformer is NOT installed with 'pip install geneformer'. The official README
+# (huggingface.co/ctheodoris/Geneformer, checked November 2026) gives this route:
+#   git lfs install
+#   git clone https://huggingface.co/ctheodoris/Geneformer
+#   cd Geneformer
+#   pip install .
+# Re-read the README before running it: install steps and model folders change between releases.
+
+import time
 import numpy as np
 import pandas as pd
+import scanpy as sc
+import scvi
 import torch
-import time
-import tracemalloc
+import matplotlib.pyplot as plt
 from sklearn.neighbors import KNeighborsClassifier
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import train_test_split, GroupShuffleSplit
 from sklearn.metrics import accuracy_score, f1_score, classification_report
-import matplotlib.pyplot as plt</code></pre>
+from sklearn.preprocessing import LabelEncoder
+
+print("scanpy", sc.__version__, "| scvi-tools", scvi.__version__, "| torch", torch.__version__)</code></pre>
 
       <h2>Step 1: Load and Inspect the Data</h2>
       <pre><code>import urllib.request
 
-# Download the scIB PBMC benchmark dataset
 url  = "https://figshare.com/ndownloader/files/24539842"
 path = "pbmc_scib.h5ad"
-print("Downloading dataset (~150 MB)...")
+print("Downloading dataset (check the size on disk afterwards)...")
 urllib.request.urlretrieve(url, path)
 
-# Load
 adata = sc.read_h5ad(path)
 print(adata)
+
+# These column names are what the lesson ASSUMES. Fail early if the file differs.
+LABEL_KEY, BATCH_KEY = "cell_type", "batch"
+missing = [k for k in (LABEL_KEY, BATCH_KEY) if k not in adata.obs.columns]
+if missing:
+    raise KeyError(f"Missing {missing}. Available obs columns: {list(adata.obs.columns)}. "
+                   "Set LABEL_KEY / BATCH_KEY to the right columns.")
+
 print("\nCell type distribution:")
-print(adata.obs['cell_type'].value_counts())
-print("\nDonor distribution:")
-print(adata.obs['batch'].value_counts())
+print(adata.obs[LABEL_KEY].value_counts())
+print("\nBatch (donor) distribution:")
+print(adata.obs[BATCH_KEY].value_counts())
 print(f"\nGenes: {adata.n_vars}")
 print(f"Cells: {adata.n_obs}")</code></pre>
 
       <div class="callout tip">
         <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Before any analysis — inspect your data</strong>
-        <p>Check that cell type labels are present, that batch labels are present, that the counts look like integers (raw counts, not normalised). This dataset should be ready to use after loading, but always verify before training any model.</p>
+        <p>Check that cell type labels are present, that batch labels are present, and where the raw integer counts live (<code>adata.X</code>, a layer, or <code>adata.raw</code>). Write the cell, batch, and cell-type counts you see into your report. Always verify before training any model.</p>
       </div>
 
-      <h2>Step 2: Preprocessing</h2>
-      <pre><code># Store raw counts for scVI (needs integer counts)
-adata.layers['counts'] = adata.X.copy()
+      <h2>Step 2: Preprocessing, Labels, and Both Splits</h2>
+      <pre><code>import scipy.sparse as sp
 
-# Standard preprocessing for PCA
-sc.pp.highly_variable_genes(adata, n_top_genes=2000,
-                              subset=False, flavor='seurat_v3',
-                              batch_key='batch')
-sc.pp.normalize_total(adata, target_sum=1e4)
-sc.pp.log1p(adata)
-sc.pp.scale(adata, max_value=10)
+# Raw integer counts are needed by scVI and Geneformer. Find them in THIS file first.
+if "counts" not in adata.layers:
+    adata.layers["counts"] = adata.X.copy()   # only valid if adata.X holds raw counts
+cnt = adata.layers["counts"]
+vals = (cnt.data if sp.issparse(cnt) else np.asarray(cnt).ravel())[:100000]
+if not np.allclose(vals, np.round(vals)):
+    raise ValueError("adata.layers['counts'] is not integer counts. "
+                     "Look for the raw counts in adata.raw or another layer.")
 
-# Encode cell type labels
-from sklearn.preprocessing import LabelEncoder
+# Labels, defined ONCE and used by every method
 le = LabelEncoder()
-y  = le.fit_transform(adata.obs['cell_type'])
+y  = le.fit_transform(adata.obs[LABEL_KEY])
+groups = adata.obs[BATCH_KEY].astype(str).to_numpy()
+print(f"Classes ({len(le.classes_)}): {list(le.classes_)}")
 
-print(f"Classes: {le.classes_}")
-print(f"Encoded: {np.unique(y)}")</code></pre>
+# Split A (baseline): random, stratified 80/20 over cells
+idx = np.arange(adata.n_obs)
+train_idx, test_idx = train_test_split(idx, test_size=0.2, random_state=42, stratify=y)
+
+# Split B: hold out whole batches, so no batch appears in both train and test
+gss = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
+train_idx_b, test_idx_b = next(gss.split(idx, y, groups=groups))
+print("Held-out batches:", sorted(set(groups[test_idx_b])))
+print("Cell types absent from split-B training data:",
+      sorted(set(le.classes_[y[test_idx_b]]) - set(le.classes_[y[train_idx_b]])))
+
+# The SAME genes for PCA and scVI: pick HVGs on RAW counts (seurat_v3 expects counts)
+adata_hvg = adata.copy()
+adata_hvg.X = adata_hvg.layers["counts"].astype(np.float32)
+sc.pp.highly_variable_genes(adata_hvg, n_top_genes=2000, flavor="seurat_v3",
+                            batch_key=BATCH_KEY, subset=True)
+print("Genes shared by PCA and scVI:", adata_hvg.n_vars)
+# adata_hvg.layers['counts'] still holds the raw counts of these genes (used by scVI)
+
+# Normalise, log-transform and scale X for PCA only; the counts layer is untouched
+sc.pp.normalize_total(adata_hvg, target_sum=1e4)
+sc.pp.log1p(adata_hvg)
+sc.pp.scale(adata_hvg, max_value=10)
+
+def evaluate(X):
+    """kNN (k=15, cosine) on one embedding, on both splits.
+    Direct indexing X[idx] keeps embedding rows aligned with the labels y[idx]."""
+    assert X.shape[0] == len(y), "embedding rows must match adata.obs rows"
+    res = {}
+    for tag, tr, te in [("A", train_idx, test_idx), ("B", train_idx_b, test_idx_b)]:
+        knn = KNeighborsClassifier(n_neighbors=15, metric="cosine", n_jobs=-1)
+        knn.fit(X[tr], y[tr])
+        pred = knn.predict(X[te])
+        res["acc_" + tag]  = accuracy_score(y[te], pred)
+        res["f1_" + tag]   = f1_score(y[te], pred, average="macro")
+        res["pred_" + tag] = pred
+    return res</code></pre>
 
       <h2>Step 3: Representation 1 — PCA</h2>
       <pre><code>print("=" * 50)
 print("METHOD 1: PCA")
 print("=" * 50)
 
-start_time = time.time()
-tracemalloc.start()
+t0 = time.time()
+# adata_hvg already contains ONLY the 2,000 HVGs, so no gene-mask argument is needed.
+# (Scanpy's API moved: use_highly_variable became mask_var, and the scanpy 1.13 docs mark
+#  mask_var as deprecated in favour of mask. Subsetting first works in every version.)
+sc.pp.pca(adata_hvg, n_comps=50)
+X_pca = adata_hvg.obsm["X_pca"]
+pca_time = time.time() - t0
+print(f"PCA embedding shape: {X_pca.shape}  |  Time: {pca_time:.1f} s")
 
-# PCA on highly variable genes
-sc.tl.pca(adata, n_comps=50, use_highly_variable=True)
-X_pca = adata.obsm['X_pca']
-
-pca_time   = time.time() - start_time
-pca_memory = tracemalloc.get_traced_memory()[1] / 1e6  # MB
-tracemalloc.stop()
-
-print(f"PCA embedding shape: {X_pca.shape}")
-print(f"Time:   {pca_time:.1f} seconds")
-print(f"Memory: {pca_memory:.1f} MB")
-
-# Train/test split
-X_train_pca, X_test_pca, y_train, y_test = train_test_split(
-    X_pca, y, test_size=0.2, random_state=42, stratify=y
-)
-
-# Classify
-knn_pca = KNeighborsClassifier(n_neighbors=15, metric='cosine', n_jobs=-1)
-knn_pca.fit(X_train_pca, y_train)
-y_pred_pca = knn_pca.predict(X_test_pca)
-
-acc_pca = accuracy_score(y_test, y_pred_pca)
-f1_pca  = f1_score(y_test, y_pred_pca, average='macro')
-print(f"PCA + kNN  |  Accuracy: {acc_pca:.3f}  |  Macro-F1: {f1_pca:.3f}")
-print(classification_report(y_test, y_pred_pca, target_names=le.classes_))</code></pre>
+r_pca = evaluate(X_pca)
+print(f"PCA + kNN | random split: acc {r_pca['acc_A']:.3f}, macro-F1 {r_pca['f1_A']:.3f}"
+      f" | held-out batches: acc {r_pca['acc_B']:.3f}, macro-F1 {r_pca['f1_B']:.3f}")
+print(classification_report(y[test_idx], r_pca["pred_A"], labels=np.arange(len(le.classes_)),
+                            target_names=le.classes_, zero_division=0))</code></pre>
 
       <h2>Step 4: Representation 2 — scVI</h2>
       <pre><code>print("=" * 50)
 print("METHOD 2: scVI")
 print("=" * 50)
 
-start_time = time.time()
-tracemalloc.start()
-
-# Setup scVI with batch correction
-adata_scvi = adata.copy()
-adata_scvi.X = adata_scvi.layers['counts']  # use raw counts
-
-scvi.model.SCVI.setup_anndata(
-    adata_scvi,
-    layer='counts',
-    batch_key='batch'
-)
-
-model_scvi = scvi.model.SCVI(adata_scvi, n_latent=20, n_layers=2)
+t0 = time.time()
+# Same 2,000 genes as PCA. scVI reads RAW counts from layers['counts'].
+# scVI's default likelihood is zero-inflated negative binomial (gene_likelihood='zinb').
+scvi.model.SCVI.setup_anndata(adata_hvg, layer="counts", batch_key=BATCH_KEY)
+model_scvi = scvi.model.SCVI(adata_hvg, n_latent=20, n_layers=2)
+# The train() arguments are carried over from the earlier lesson version and were not
+# re-checked against the current scvi-tools train() documentation.
 model_scvi.train(max_epochs=200, early_stopping=True,
-                  early_stopping_patience=20, batch_size=256)
+                 early_stopping_patience=20, batch_size=256)
 
 X_scvi = model_scvi.get_latent_representation()
-adata.obsm['X_scVI'] = X_scvi
+adata_hvg.obsm["X_scVI"] = X_scvi
+scvi_time = time.time() - t0
+print(f"scVI embedding shape: {X_scvi.shape}  |  Time: {scvi_time:.1f} s")
 
-scvi_time   = time.time() - start_time
-scvi_memory = tracemalloc.get_traced_memory()[1] / 1e6
-tracemalloc.stop()
+# Same indices as PCA, direct indexing inside evaluate()
+r_scvi = evaluate(X_scvi)
+print(f"scVI + kNN | random split: acc {r_scvi['acc_A']:.3f}, macro-F1 {r_scvi['f1_A']:.3f}"
+      f" | held-out batches: acc {r_scvi['acc_B']:.3f}, macro-F1 {r_scvi['f1_B']:.3f}")</code></pre>
 
-print(f"scVI embedding shape: {X_scvi.shape}")
-print(f"Time:   {scvi_time:.1f} seconds")
-print(f"Memory: {scvi_memory:.1f} MB")
-
-# Classify with same split
-X_train_scvi = X_scvi[np.where(np.isin(np.arange(len(y)), train_idx))[0]]
-X_test_scvi  = X_scvi[np.where(np.isin(np.arange(len(y)), test_idx))[0]]
-
-knn_scvi = KNeighborsClassifier(n_neighbors=15, metric='cosine', n_jobs=-1)
-knn_scvi.fit(X_train_scvi, y_train)
-y_pred_scvi = knn_scvi.predict(X_test_scvi)
-
-acc_scvi = accuracy_score(y_test, y_pred_scvi)
-f1_scvi  = f1_score(y_test, y_pred_scvi, average='macro')
-print(f"scVI + kNN  |  Accuracy: {acc_scvi:.3f}  |  Macro-F1: {f1_scvi:.3f}")</code></pre>
+      <div class="callout warning">
+        <strong><i data-lucide="alert-triangle" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Both PCA and scVI see every cell</strong>
+        <p>PCA and scVI are fitted without labels, but on all cells, including the test cells' expression. That is common practice and fine for comparing representations, but it is not the strictest possible protocol. A stricter version fits the embedding on training cells only and projects the held-out cells into it. This lesson does not do that.</p>
+      </div>
 
       <h2>Step 5: Representation 3 — Geneformer</h2>
       <pre><code>print("=" * 50)
 print("METHOD 3: Geneformer")
 print("=" * 50)
+# The Geneformer README says GPU resources are required for efficient use.
 
-# Note: use the current stable Geneformer release from HuggingFace
-# Check https://huggingface.co/ctheodoris/Geneformer for the latest model ID
-# The model ID below reflects the stable release at time of writing
-
+import os
 from geneformer import TranscriptomeTokenizer, EmbExtractor
-from datasets import load_from_disk
 
-GENEFORMER_MODEL = "ctheodoris/Geneformer"  # update to latest stable release
+t0 = time.time()
 
-start_time = time.time()
-tracemalloc.start()
-
-# Step 1: Convert AnnData to Geneformer input format
-# Geneformer requires a specific loom or dataset format
-# Save as loom first
-import loompy
+# What the tokenizer needs (Geneformer tokenizer docstring, checked November 2026):
+#  - RAW counts for ALL genes, no feature selection (so use adata, not adata_hvg)
+#  - var['ensembl_id'] (Ensembl gene IDs) and obs['n_counts'] (total counts per cell)
+#  - input as .loom, .h5ad or .zarr, in a directory, and the file must exist BEFORE tokenising
 adata_gf = adata.copy()
-adata_gf.X = adata_gf.layers['counts'].astype(int)
+adata_gf.X = adata_gf.layers["counts"].copy()
+if "ensembl_id" not in adata_gf.var.columns:
+    if adata_gf.var_names.str.startswith("ENSG").all():
+        adata_gf.var["ensembl_id"] = adata_gf.var_names.to_numpy()
+    else:
+        raise ValueError("Geneformer needs Ensembl IDs in var['ensembl_id'], but your genes look "
+                         "like symbols. Map them first (for example with Ensembl BioMart).")
+adata_gf.obs["n_counts"] = np.asarray(adata_gf.X.sum(axis=1)).ravel()
+adata_gf.obs["cell_idx"] = np.arange(adata_gf.n_obs)   # lets us map embeddings back to adata.obs
 
-# Tokenise for Geneformer
-tk = TranscriptomeTokenizer(
-    {"cell_type": "cell_type", "batch": "batch"},
-    nproc=4
-)
-tk.tokenize_data(
-    data_directory="./geneformer_input/",
-    output_directory="./geneformer_tokens/",
-    output_prefix="pbmc_scib",
-    file_format="loom"
-)
+os.makedirs("geneformer_input", exist_ok=True)
+adata_gf.write_h5ad("geneformer_input/pbmc_scib.h5ad")
 
-# Step 2: Extract embeddings
-embex = EmbExtractor(
-    model_type="Pretrained",
-    num_classes=0,
-    emb_mode="cell",
-    cell_emb_style="mean_pool",
-    filter_data=None,
-    max_ncells=None,
-    emb_layer=-1,
-    emb_label=["cell_type"],
-    forward_batch_size=100,
-    nproc=4
-)
+tk = TranscriptomeTokenizer({"cell_idx": "cell_idx", LABEL_KEY: "cell_type"}, nproc=4)
+tk.tokenize_data("geneformer_input/", "geneformer_tokens/", "pbmc_scib", file_format="h5ad")
 
-embs = embex.extract_embs(
-    model_directory=GENEFORMER_MODEL,
-    input_data_file="./geneformer_tokens/pbmc_scib.dataset",
-    output_directory="./geneformer_embeddings/",
-    output_prefix="pbmc_scib"
-)
+# NOT re-checked: the EmbExtractor arguments below come from the earlier version of this lesson
+# and emb_extractor.py was not read against the current release. If you get a TypeError,
+# compare with the official "extract and plot cell embeddings" example in the Geneformer repository.
+# Point model_directory at the model folder inside your cloned repository (names change between releases).
+GENEFORMER_MODEL = "./Geneformer"   # adjust to the model folder you cloned
 
-X_geneformer = embs.values
-adata.obsm['X_geneformer'] = X_geneformer
+embex = EmbExtractor(model_type="Pretrained", num_classes=0, emb_mode="cell",
+                     cell_emb_style="mean_pool", filter_data=None, max_ncells=None,
+                     emb_layer=-1, emb_label=["cell_idx"],
+                     forward_batch_size=100, nproc=4)
+embs = embex.extract_embs(model_directory=GENEFORMER_MODEL,
+                          input_data_file="geneformer_tokens/pbmc_scib.dataset",
+                          output_directory="geneformer_embeddings/",
+                          output_prefix="pbmc_scib")
 
-gf_time   = time.time() - start_time
-gf_memory = tracemalloc.get_traced_memory()[1] / 1e6
-tracemalloc.stop()
+# embs is a DataFrame holding the embedding columns plus the label column(s).
+# Do NOT use embs.values: it includes the label column, and the row order is not
+# guaranteed to match adata.obs. Sort by cell_idx and check the cells line up.
+emb_df = embs.sort_values("cell_idx")
+if len(emb_df) != adata.n_obs or not (emb_df["cell_idx"].astype(int).to_numpy() == np.arange(adata.n_obs)).all():
+    raise RuntimeError("Geneformer returned embeddings for a different set of cells than adata "
+                       "(the tokenizer can drop cells). Subset adata, y and the split indices "
+                       "to the surviving cells before comparing.")
+X_geneformer = emb_df.drop(columns=["cell_idx"]).to_numpy(dtype=float)
+adata_hvg.obsm["X_geneformer"] = X_geneformer   # same cell order as adata_hvg
 
-print(f"Geneformer embedding shape: {X_geneformer.shape}")
-print(f"Time:   {gf_time:.1f} seconds")
-print(f"Memory: {gf_memory:.1f} MB")
+gf_time = time.time() - t0
+print(f"Geneformer embedding shape: {X_geneformer.shape}  |  Time: {gf_time:.1f} s")
 
-# Classify
-X_train_gf = X_geneformer[train_idx]
-X_test_gf  = X_geneformer[test_idx]
-
-knn_gf = KNeighborsClassifier(n_neighbors=15, metric='cosine', n_jobs=-1)
-knn_gf.fit(X_train_gf, y_train)
-y_pred_gf = knn_gf.predict(X_test_gf)
-
-acc_gf = accuracy_score(y_test, y_pred_gf)
-f1_gf  = f1_score(y_test, y_pred_gf, average='macro')
-print(f"Geneformer + kNN  |  Accuracy: {acc_gf:.3f}  |  Macro-F1: {f1_gf:.3f}")</code></pre>
+r_gf = evaluate(X_geneformer)
+print(f"Geneformer + kNN | random split: acc {r_gf['acc_A']:.3f}, macro-F1 {r_gf['f1_A']:.3f}"
+      f" | held-out batches: acc {r_gf['acc_B']:.3f}, macro-F1 {r_gf['f1_B']:.3f}")</code></pre>
 
       <h2>Step 6: The Comparison Table</h2>
       <pre><code>results = pd.DataFrame({
-    'Method':    ['PCA + kNN', 'scVI + kNN', 'Geneformer + kNN'],
-    'Accuracy':  [acc_pca, acc_scvi, acc_gf],
-    'Macro-F1':  [f1_pca,  f1_scvi,  f1_gf],
-    'Time (s)':  [pca_time, scvi_time, gf_time],
-    'Memory (MB)': [pca_memory, scvi_memory, gf_memory]
+    "Method":                 ["PCA + kNN", "scVI + kNN", "Geneformer + kNN"],
+    "Acc (random split)":     [r_pca["acc_A"], r_scvi["acc_A"], r_gf["acc_A"]],
+    "F1 (random split)":      [r_pca["f1_A"],  r_scvi["f1_A"],  r_gf["f1_A"]],
+    "Acc (held-out batches)": [r_pca["acc_B"], r_scvi["acc_B"], r_gf["acc_B"]],
+    "F1 (held-out batches)":  [r_pca["f1_B"],  r_scvi["f1_B"],  r_gf["f1_B"]],
+    "Time (s)":               [pca_time, scvi_time, gf_time],
 })
-results = results.sort_values('Macro-F1', ascending=False)
-print("\n" + "=" * 65)
+print("\n" + "=" * 70)
 print("FINAL RESULTS: Did the Foundation Model Actually Help?")
-print("=" * 65)
-print(results.to_string(index=False))
+print("=" * 70)
+print(results.round(3).to_string(index=False))
 
-# Visualise
 fig, axes = plt.subplots(1, 2, figsize=(12, 4))
-axes[0].bar(results['Method'], results['Macro-F1'],
-            color=['#38bdf8', '#4ade80', '#a78bfa'])
-axes[0].set_ylabel('Macro-F1')
-axes[0].set_title('Classification Performance')
-axes[0].tick_params(axis='x', rotation=15)
+x, w = np.arange(len(results)), 0.38
+axes[0].bar(x - w/2, results["F1 (random split)"], w, label="random split", color="#38bdf8")
+axes[0].bar(x + w/2, results["F1 (held-out batches)"], w, label="held-out batches", color="#a78bfa")
+axes[0].set_xticks(x)
+axes[0].set_xticklabels(results["Method"], rotation=15)
+axes[0].set_ylabel("Macro-F1")
+axes[0].set_title("Classification Performance")
+axes[0].legend()
 
-axes[1].bar(results['Method'], results['Time (s)'],
-            color=['#38bdf8', '#4ade80', '#a78bfa'])
-axes[1].set_ylabel('Runtime (seconds)')
-axes[1].set_title('Computational Cost')
-axes[1].tick_params(axis='x', rotation=15)
+axes[1].bar(results["Method"], results["Time (s)"], color=["#38bdf8", "#4ade80", "#a78bfa"])
+axes[1].set_ylabel("Runtime (seconds)")
+axes[1].set_title("Computational Cost")
+axes[1].tick_params(axis="x", rotation=15)
 
 plt.tight_layout()
-plt.savefig('capstone_results.png', dpi=150)
+plt.savefig("capstone_results.png", dpi=150)
 plt.show()</code></pre>
 
+      <p>Memory is not in the table on purpose: <code>tracemalloc</code> only sees Python-side allocations, not PyTorch or GPU memory, so it would under-report scVI and Geneformer. If you need memory numbers, use a tool that sees GPU memory.</p>
+
       <h2>Step 7: Visualise the Embeddings</h2>
-      <pre><code># UMAP of all three embeddings
+      <pre><code># UMAP of all three embeddings (all stored on adata_hvg, same cell order)
 fig, axes = plt.subplots(2, 3, figsize=(18, 10))
 methods = [
-    ('PCA', 'X_pca'),
-    ('scVI', 'X_scVI'),
-    ('Geneformer', 'X_geneformer')
+    ("PCA", "X_pca"),
+    ("scVI", "X_scVI"),
+    ("Geneformer", "X_geneformer"),
 ]
 
 for col, (name, key) in enumerate(methods):
-    sc.pp.neighbors(adata, use_rep=key, n_neighbors=15, key_added=f'nn_{name}')
-    sc.tl.umap(adata, neighbors_key=f'nn_{name}', key_added=f'umap_{name}')
+    sc.pp.neighbors(adata_hvg, use_rep=key, n_neighbors=15, key_added=f"nn_{name}")
+    sc.tl.umap(adata_hvg, neighbors_key=f"nn_{name}", key_added=f"umap_{name}")
 
     # Top row: colour by cell type
-    sc.pl.embedding(adata, basis=f'umap_{name}', color='cell_type',
-                    ax=axes[0, col], show=False, title=f'{name} — Cell Type')
-    # Bottom row: colour by donor (batch)
-    sc.pl.embedding(adata, basis=f'umap_{name}', color='batch',
-                    ax=axes[1, col], show=False, title=f'{name} — Donor')
+    sc.pl.embedding(adata_hvg, basis=f"umap_{name}", color=LABEL_KEY,
+                    ax=axes[0, col], show=False, title=f"{name} - Cell Type")
+    # Bottom row: colour by batch (donor)
+    sc.pl.embedding(adata_hvg, basis=f"umap_{name}", color=BATCH_KEY,
+                    ax=axes[1, col], show=False, title=f"{name} - Batch")
 
 plt.tight_layout()
-plt.savefig('capstone_umaps.png', dpi=150)
+plt.savefig("capstone_umaps.png", dpi=150)
 plt.show()</code></pre>
 
       <h2>Step 8: Answer the Question</h2>
@@ -337,29 +359,33 @@ plt.show()</code></pre>
 
 """
 CAPSTONE REPORT: Did the Foundation Model Actually Help?
-Dataset: scIB PBMC benchmark (Luecken et al. 2022)
-Task: Cell type annotation (7 classes)
+Dataset: scIB benchmark data (Luecken et al. 2022)
+Cells: [from Step 1]   Batches: [from Step 1]   Cell types: [from Step 1]
+Task: Cell type annotation
 
-RESULTS SUMMARY
+RESULTS SUMMARY (macro-F1; add accuracy if you like)
 ---------------
-Method              Accuracy   Macro-F1   Runtime   Memory
-PCA + kNN           [fill in]  [fill in]  [fill in] [fill in]
-scVI + kNN          [fill in]  [fill in]  [fill in] [fill in]
-Geneformer + kNN    [fill in]  [fill in]  [fill in] [fill in]
+Method              Random split   Held-out batches   Runtime
+PCA + kNN           [fill in]      [fill in]          [fill in]
+scVI + kNN          [fill in]      [fill in]          [fill in]
+Geneformer + kNN    [fill in]      [fill in]          [fill in]
 
 OBSERVATIONS
 ------------
 1. Performance: [Did Geneformer outperform scVI? Did scVI outperform PCA?
-                  By how much? Is the difference meaningful?]
+                  By how much, on each split? Is the difference larger than
+                  what you get by changing random_state or the held-out batches?]
 
-2. Cost: [How much slower was Geneformer than PCA?
-           Was the performance gain worth the extra runtime?]
+2. Random vs held-out: [Why do the two splits differ? Which method loses
+                         the most when whole batches are held out?]
 
-3. Batch effects: [Did scVI's batch correction help compared to PCA?
-                    Do the donor-coloured UMAPs show mixing in scVI
-                    but separation in PCA?]
+3. Cost: [How much slower was Geneformer than PCA?
+           Was any gain worth the extra runtime?]
 
-4. Failure modes: [Which cell types were hardest to classify?
+4. Batch effects: [Do the batch-coloured UMAPs show more mixing in scVI
+                    than in PCA? Does that match the held-out scores?]
+
+5. Failure modes: [Which cell types were hardest to classify?
                     Were the errors biologically sensible?]
 
 CONCLUSION
@@ -370,31 +396,33 @@ CONCLUSION
  between model complexity and performance?]
 """</code></pre>
 
-      <h2>What the Literature Expects You to Find</h2>
-      <p>Based on the scIB benchmarking paper and subsequent foundation model evaluations, here is what you are likely to see — though your exact numbers will vary:</p>
+      <h2>What to Expect (Qualitatively)</h2>
+      <p>We could not verify any published kNN accuracy for this exact setup, so do not look for a number to reproduce. Instead, check whether your results show the patterns below, and say so plainly when they do not:</p>
       <ul>
-        <li>PCA achieves reasonable but not state-of-the-art F1, especially on rare cell types</li>
-        <li>scVI improves over PCA on overall performance and shows clearer separation between donors in UMAP — the batch correction is visible</li>
-        <li>Geneformer approximately matches scVI on overall Macro-F1, sometimes better, sometimes worse by a few percent</li>
-        <li>PCA takes seconds; scVI takes minutes; Geneformer takes significantly longer and requires more memory</li>
-        <li>The UMAP coloured by donor shows the key difference: PCA separates by donor, scVI mixes donors by cell type, Geneformer varies</li>
+        <li>PCA + kNN is often a strong baseline for well-separated cell types, and is usually weakest on rare or closely related ones. Look at per-class F1, not only the average.</li>
+        <li>Held-out-batch scores are usually lower than random-split scores, because the random split lets donor-specific signal leak into training. The size of the gap shows how much batch information a representation still carries.</li>
+        <li>scVI is designed to handle batch effects, so its batch-coloured UMAP may mix batches more than PCA's. Whether that raises kNN accuracy on this dataset is an empirical question, and the difference can be small.</li>
+        <li>Geneformer used zero-shot (no fine-tuning) may match, beat, or trail the other two. Treat any outcome as a result for this dataset, not a general verdict, and check the current literature before generalising.</li>
+        <li>Runtime: PCA takes seconds, scVI takes minutes, and Geneformer is expected to be the slowest and to need a GPU for practical use. Measure it rather than assuming.</li>
       </ul>
-      <p>If you find that PCA achieves 85% Macro-F1, scVI achieves 88%, and Geneformer achieves 89% — is that 4-point improvement over PCA worth 100x the compute time? There is no universal answer. It depends on whether you are doing exploratory analysis on a laptop or a production clinical tool. This is the judgement the course has been preparing you to make.</p>
+      <p>Suppose, with made-up numbers, PCA reaches 0.85 macro-F1, scVI 0.88, and Geneformer 0.89 on the held-out split. Is a 4-point improvement over PCA worth far more compute? There is no universal answer. It depends on whether you are doing exploratory analysis on a laptop or building a production clinical tool, and on whether the gap is larger than the variation between seeds and between held-out batches. This is the judgement the course has been preparing you to make.</p>
 
       <div class="callout tip">
-        <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Compare your results to the literature</strong>
-        <p>Look up Table 1 of Luecken et al., Nature Methods 2022. Your PCA and scVI numbers should be in a similar range to what they reported. If they are very different, check your preprocessing steps. Reproducibility against published results is itself an important skill.</p>
+        <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Sanity-check your results internally</strong>
+        <p>There is no published table to match, so check your numbers against yourself. Compare with a majority-class baseline, rerun with a different <code>random_state</code> and see how far the scores move, and compare the random split with the held-out split. A method that wins by less than the seed-to-seed spread has not really won.</p>
       </div>
 
       <div class="callout warning">
         <strong><i data-lucide="alert-triangle" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Final Checklist</strong>
         <ul>
-          <li>Did you use the same train/test split for all three methods?</li>
+          <li>Did you use the same train/test indices (split A and split B) for all three methods?</li>
           <li>Did you use the same classifier (kNN, k=15) for all three?</li>
-          <li>Did you check that scVI received raw counts, not normalised data?</li>
-          <li>Did you measure runtime and memory, not just accuracy?</li>
-          <li>Did you colour UMAPs by both cell type AND donor to assess batch correction?</li>
-          <li>Did you compare your results to the published benchmark?</li>
+          <li>Did scVI receive raw counts from <code>layers['counts']</code> and the same 2,000 genes as PCA?</li>
+          <li>Did you report both the random split and the held-out-batch split, and explain the gap?</li>
+          <li>Did you check that the Geneformer embeddings were mapped back to cells by <code>cell_idx</code>?</li>
+          <li>Did you measure runtime, not just accuracy?</li>
+          <li>Did you colour UMAPs by both cell type AND batch to assess batch correction?</li>
+          <li>Did you print the dataset summary (cells, batches, cell types) instead of relying on numbers quoted in a lesson?</li>
         </ul>
       </div>
 

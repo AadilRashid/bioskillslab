@@ -60,7 +60,7 @@ km$cluster    # Which cluster each sample belongs to
 
 # How to choose k? Elbow plot:
 wss <- sapply(1:10, function(k) {
-  kmeans(data, centers = k, nstart = 25)$tot.withinss
+  kmeans(t(assay(vsd)), centers = k, nstart = 25)$tot.withinss
 })
 plot(1:10, wss, type = "b", xlab = "k", ylab = "Within-cluster SS")</code></pre>
 
@@ -118,7 +118,7 @@ DimPlot(seurat_obj, reduction = "umap", group.by = "cell_type")</code></pre>
       <ul>
         <li><strong>Sample QC:</strong> PCA to detect outliers and batch effects before DE analysis</li>
         <li><strong>Gene co-expression modules:</strong> WGCNA clusters genes with similar expression patterns</li>
-        <li><strong>Single-cell cell type discovery:</strong> Leiden/Louvain clustering on UMAP</li>
+        <li><strong>Single-cell cell type discovery:</strong> Leiden/Louvain clustering on the k-nearest-neighbour graph built in PCA space (UMAP is only used to visualise the clusters)</li>
         <li><strong>Patient stratification:</strong> Cluster patients by molecular profile to find subtypes</li>
         <li><strong>Heatmap organization:</strong> Hierarchical clustering orders genes and samples in heatmaps</li>
       </ul>
@@ -140,7 +140,7 @@ DimPlot(seurat_obj, reduction = "umap", group.by = "cell_type")</code></pre>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="c">
-        <h4><span class="q-num">3</span> PC1 explains 45% of variance and PC2 explains 18%. Together they explain:</h4>
+        <h4><span class="q-num">2</span> PC1 explains 45% of variance and PC2 explains 18%. Together they explain:</h4>
         <button class="quiz-option" data-value="a">45%</button>
         <button class="quiz-option" data-value="b">18%</button>
         <button class="quiz-option" data-value="c">63%</button>

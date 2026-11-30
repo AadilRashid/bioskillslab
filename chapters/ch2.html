@@ -43,24 +43,24 @@ uname -r            # Should show a Linux kernel version</code></pre>
       <pre><code>/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 brew install wget samtools</code></pre>
 
-      <p><strong>Native Linux</strong> — You're already set. Ubuntu or CentOS are most common in bioinformatics.</p>
+      <p><strong>Native Linux</strong> — You're already set. Ubuntu is the most common choice. HPC clusters often run Rocky Linux or AlmaLinux (community successors to CentOS Linux, which reached end of life in 2024).</p>
 
       <h2>Package Management with Conda</h2>
       <p>Conda solves the biggest headache in bioinformatics: <strong>dependency hell</strong>. Tool A needs Python 3.8, Tool B needs Python 3.11, Tool C needs a specific version of libhts. Conda manages all of this with isolated environments.</p>
 
-      <h3>Installing Miniconda</h3>
-      <pre><code># Download Miniconda (lightweight — recommended over full Anaconda)
-wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh
-bash Miniconda3-latest-Linux-x86_64.sh
+      <h3>Installing Miniforge</h3>
+      <p>We recommend <strong>Miniforge</strong>, conda-forge's own installer: it gives you <code>conda</code> (and <code>mamba</code>) with conda-forge as the default channel. Miniconda and micromamba are alternatives; whichever you pick, use the channel setup below.</p>
+      <pre><code># Download Miniforge (lightweight, conda-forge as the default channel)
+wget "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-$(uname)-$(uname -m).sh"
+bash Miniforge3-$(uname)-$(uname -m).sh
 # Follow prompts, say "yes" to init. Restart terminal.
 
 # Verify
 conda --version</code></pre>
 
       <h3>Setting Up Bioconda</h3>
-      <p>Bioconda is a Conda channel with 8000+ bioinformatics packages. Set it up once:</p>
-      <pre><code>conda config --add channels defaults
-conda config --add channels bioconda
+      <p>Bioconda is a Conda channel with thousands of bioinformatics packages. Set it up once. These are the commands in Bioconda's current documentation (check <code>bioconda.github.io</code> in case they change). Do not add the <code>defaults</code> channel; conda-forge ends up first, then bioconda:</p>
+      <pre><code>conda config --add channels bioconda
 conda config --add channels conda-forge
 conda config --set channel_priority strict</code></pre>
 
@@ -70,7 +70,7 @@ conda create -n rnaseq python=3.11
 conda activate rnaseq
 
 # Install tools into the active environment
-conda install -c bioconda samtools=1.17 bwa fastqc star subread
+conda install -c conda-forge -c bioconda samtools=1.17 bwa fastqc star subread
 
 # See what's installed
 conda list
@@ -95,11 +95,12 @@ conda env export --from-history > environment_portable.yml
 conda env create -f environment.yml</code></pre>
 
       <div class="callout tip">
-        <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Mamba — Faster Conda</strong>
-        <p>Conda can be slow at resolving dependencies. Mamba is a drop-in replacement that's 10-100x faster:</p>
+        <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Mamba and micromamba</strong>
+        <p>Conda has used the fast libmamba solver by default since conda 23.10, so plain <code>conda</code> is much quicker than it used to be and the speed gap has largely closed. Mamba and especially micromamba (a single static binary, good for containers and CI) are still useful. They use the same syntax:</p>
       </div>
-      <pre><code>conda install -n base -c conda-forge mamba
-mamba create -n myenv samtools bwa    # Same syntax, much faster</code></pre>
+      <pre><code># Miniforge already includes mamba. With another install:
+conda install -n base -c conda-forge mamba
+mamba create -n myenv samtools bwa    # Same syntax as conda</code></pre>
 
       <h2>Project Directory Structure</h2>
       <p>A well-organized project is a reproducible project. Before you write a single line of code, set up your directory structure:</p>
@@ -189,7 +190,7 @@ snakemake --cores 8
 
   <div class="tab-content" id="quiz">
     <div class="quiz-container">
-      <h3 style="margin-bottom:1rem;">Environment Setup Quiz — 5 Free + 8 Premium</h3>
+      <h3 style="margin-bottom:1rem;">Environment Setup Quiz — 13 Questions</h3>
 
       <div class="quiz-question" data-type="terminal" data-answer="mkdir -p project/{data/{raw,processed},results,scripts}||mkdir -p project/{data/raw,data/processed,results,scripts}">
         <h4><span class="q-num">1</span> Write a single command to create: <code>project/data/raw/</code>, <code>project/data/processed/</code>, <code>project/results/</code>, <code>project/scripts/</code></h4>
@@ -252,7 +253,7 @@ snakemake --cores 8
       </div>
 
       <div class="quiz-question premium" data-type="fillin" data-answer="bioconda||Bioconda">
-        <h4><span class="q-num">8</span> What Conda channel provides 8000+ bioinformatics packages?</h4>
+        <h4><span class="q-num">8</span> What Conda channel provides thousands of bioinformatics packages?</h4>
         <input type="text" class="quiz-fill-input" placeholder="Channel name..." style="width:100%;padding:.75rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:monospace;">
         <button class="quiz-check" style="margin-top:.5rem;padding:.5rem 1rem;background:var(--accent);color:#0f172a;border:none;border-radius:8px;cursor:pointer;font-weight:600;">Check</button>
         <div class="quiz-explanation" data-text="Bioconda is the community-maintained Conda channel for bioinformatics. It includes samtools, BWA, STAR, GATK, and thousands more."></div>
@@ -270,9 +271,9 @@ snakemake --cores 8
         <h4><span class="q-num">10</span> What is Mamba?</h4>
         <button class="quiz-option" data-value="a">A Python IDE for bioinformatics</button>
         <button class="quiz-option" data-value="b">A sequencing platform</button>
-        <button class="quiz-option" data-value="c">A faster drop-in replacement for conda that resolves dependencies 10-100x faster</button>
+        <button class="quiz-option" data-value="c">A conda-compatible package manager with the same syntax as conda (micromamba is its single-binary version)</button>
         <button class="quiz-option" data-value="d">A genome assembler</button>
-        <div class="quiz-explanation" data-text="Mamba is written in C++ and uses the same syntax as conda but resolves dependencies much faster. Install with: conda install -n base -c conda-forge mamba"></div>
+        <div class="quiz-explanation" data-text="Mamba is a conda-compatible package manager written in C++ that uses the same syntax as conda. Conda has used the fast libmamba solver by default since conda 23.10, so the speed gap has largely closed, but mamba and especially micromamba (a single static binary, good for containers and CI) are still useful. Miniforge includes mamba."></div>
       </div>
 
       <div class="quiz-question premium" data-type="terminal" data-answer="conda env list||conda info --envs">
@@ -289,7 +290,7 @@ snakemake --cores 8
         <button class="quiz-option" data-value="b">It ensures packages come from the highest-priority channel, preventing version conflicts</button>
         <button class="quiz-option" data-value="c">It blocks internet access</button>
         <button class="quiz-option" data-value="d">It's required by bioconda license</button>
-        <div class="quiz-explanation" data-text="Without strict priority, conda might mix packages from different channels causing incompatibilities. Strict mode ensures bioconda packages come from bioconda, not defaults."></div>
+        <div class="quiz-explanation" data-text="Without strict priority, conda might mix packages from different channels causing incompatibilities. Strict mode makes conda take each package from the highest-priority channel that provides it (conda-forge first, then bioconda) instead of mixing channels."></div>
       </div>
 
       <div class="quiz-question premium" data-type="terminal" data-answer="conda env remove -n old_project||conda env remove --name old_project">

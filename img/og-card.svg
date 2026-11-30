@@ -16,9 +16,9 @@
   <!-- Title -->
   <text x="100" y="310" font-family="Arial,Helvetica,sans-serif" font-size="64" font-weight="800" fill="#e2e8f0">BioSkills Lab</text>
   <!-- Subtitle -->
-  <text x="100" y="380" font-family="Arial,Helvetica,sans-serif" font-size="32" fill="#94a3b8">Learn Bioinformatics From Scratch</text>
+  <text x="100" y="380" font-family="Arial,Helvetica,sans-serif" font-size="32" fill="#94a3b8">Bioinformatics · Statistics · AI for Genomics</text>
   <!-- Features -->
-  <text x="100" y="450" font-family="Arial,Helvetica,sans-serif" font-size="22" fill="#64748b">14 Chapters · Interactive Terminal · 150+ Quizzes · Self-Paced · Free</text>
+  <text x="100" y="450" font-family="Arial,Helvetica,sans-serif" font-size="22" fill="#64748b">44 chapters · Interactive terminal · Quizzes · Projects · Certificates · Free</text>
   <!-- Tags -->
   <rect x="100" y="490" width="80" height="32" rx="16" fill="rgba(56,189,248,0.15)"/>
   <text x="118" y="512" font-family="Arial,sans-serif" font-size="16" fill="#38bdf8">Unix</text>

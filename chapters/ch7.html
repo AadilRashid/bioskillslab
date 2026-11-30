@@ -18,7 +18,7 @@
     <div class="lesson">
 
       <h2>Why R?</h2>
-      <p>R is the language of statistical genomics. Bioconductor — R's bioinformatics ecosystem — has over 2,200 packages for genomic analysis. If you're doing differential expression, statistical testing, or publication-quality visualization, you're using R.</p>
+      <p>R is the language of statistical genomics. Bioconductor — R's bioinformatics ecosystem — has over 2,500 software packages for genomic analysis (release 3.24). If you're doing differential expression, statistical testing, or publication-quality visualization, you're using R.</p>
       <pre><code># Install R packages
 install.packages(c("tidyverse", "pheatmap"))
 
@@ -44,7 +44,7 @@ rownames(counts)       # Row names (gene IDs)</code></pre>
       <pre><code>library(dplyr)
 library(tidyr)
 
-# The pipe operator %>% chains operations (read as "then")
+# The pipe operator %>% chains operations (read as "then"); R 4.1+ also has a native pipe |&gt;
 # filter: keep rows matching a condition
 results %&gt;% filter(padj &lt; 0.05, abs(log2FoldChange) &gt; 1)
 
@@ -188,6 +188,11 @@ plotPCA(vsd, intgroup="condition")</code></pre>
         </ul>
       </div>
 
+      <div class="callout tip">
+        <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Fold-change filters and shrinkage</strong>
+        <p>The cut <code>abs(log2FoldChange) &gt; 1</code> above is a common convention, but it is a post-hoc filter on noisy estimates, and low-count genes can show very large unshrunk fold changes. For plots and for ranking genes, shrink the estimates with <code>lfcShrink(dds, coef = "condition_treatment_vs_control", type = "apeglm")</code> (this needs the apeglm package; check <code>resultsNames(dds)</code> for the coefficient name). To test whether the true fold change exceeds a threshold, use <code>results(dds, lfcThreshold = 1)</code>. The DESeq2 vignette explains both options.</p>
+      </div>
+
       <h2>Saving and Exporting</h2>
       <pre><code># Save plots
 ggsave("results/figures/volcano.pdf", width=8, height=6)
@@ -205,7 +210,7 @@ dds &lt;- readRDS("results/dds_object.rds")</code></pre>
 
   <div class="tab-content" id="quiz">
     <div class="quiz-container">
-      <h3 style="margin-bottom:1rem;">R &amp; Bioconductor Quiz — 5 Free + 10 Premium</h3>
+      <h3 style="margin-bottom:1rem;">R &amp; Bioconductor Quiz — 10 Questions</h3>
 
       <div class="quiz-question" data-type="fillin" data-answer="ggplot2||ggplot">
         <h4><span class="q-num">1</span> What R package is the standard for creating publication-quality plots?</h4>

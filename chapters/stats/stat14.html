@@ -48,7 +48,8 @@ power.t.test(
   sig.level = 0.05, # Alpha
   power = 0.80      # Desired power
 )
-# n = 19 per group
+# n = 36.3 per group, so plan for 37 per group (74 samples in total)
+# (a normal approximation gives 35.3; the t-based value is slightly larger)
 
 # For RNA-Seq, use RNASeqPower or PROPER:
 library(RNASeqPower)
@@ -57,7 +58,7 @@ rnapower(depth = 20, n = 3, cv = 0.4, effect = 2, alpha = 0.05)</code></pre>
       <h3>What you need to know in advance:</h3>
       <ul>
         <li><strong>Expected effect size:</strong> How big a fold change do you expect? Use pilot data or published literature.</li>
-        <li><strong>Variability:</strong> How variable is expression between replicates? Coefficient of variation (CV) for RNA-Seq is typically 0.3-0.5.</li>
+        <li><strong>Variability:</strong> How variable is expression between replicates? The biological coefficient of variation (CV) within a group is often 0.4-1 for human samples and about 0.1 or less for inbred animal lines (RNASeqPower documentation). Use pilot data when you can.</li>
         <li><strong>Desired power:</strong> Usually 0.80. For clinical studies, 0.90.</li>
         <li><strong>Significance threshold:</strong> 0.05 for most studies. Lower for GWAS.</li>
       </ul>

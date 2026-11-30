@@ -30,7 +30,8 @@ Access:   Available via Bioconductor airway package</code></pre>
       <pre><code># Install required packages
 if (!require("BiocManager")) install.packages("BiocManager")
 BiocManager::install(c("airway", "DESeq2", "ggplot2", "dplyr",
-                       "pheatmap", "pROC", "EnhancedVolcano"))
+                       "pheatmap", "pROC", "EnhancedVolcano",
+                       "RNASeqPower", "AnnotationDbi", "org.Hs.eg.db"))
 
 library(airway)
 library(DESeq2)
@@ -78,7 +79,10 @@ pheatmap(cor_mat,
 # - Treated and untreated should form separate clusters</code></pre>
 
       <h3>Step 1.3: PCA for quality control</h3>
-      <pre><code>dds <- DESeqDataSet(se, design = ~dex)
+      <pre><code># airway has 4 cell lines, each with one untreated and one dex-treated sample,
+# so the samples are paired by cell line. Put cell in the design so the dex
+# effect is estimated within each cell line.
+dds <- DESeqDataSet(se, design = ~cell + dex)
 dds <- dds[rowSums(counts(dds)) >= 10, ]
 vsd <- vst(dds)
 
@@ -90,7 +94,8 @@ plotPCA(vsd, intgroup = "dex") +
 # Questions to answer:
 # 1. Do treated and untreated samples separate along PC1?
 # 2. Are there any outlier samples?
-# 3. What % of variance does PC1 explain?</code></pre>
+# 3. What % of variance does PC1 explain?
+# 4. Do samples also group by cell line? (re-run with intgroup = "cell")</code></pre>
 
       <h2>Part 2: Statistical Testing</h2>
 
@@ -126,8 +131,11 @@ adj_sig <- sum(!is.na(res$padj) & res$padj < 0.05)
 
 cat("Significant with raw p < 0.05:", raw_sig)
 cat("Significant with padj < 0.05:", adj_sig)
-cat("Difference (likely false positives):", raw_sig - adj_sig)
+cat("Significant at raw p but not after FDR:", raw_sig - adj_sig)
 
+# Many of these genes are expected to be false positives, but this difference
+# is not a count of false positives. It also includes low-count genes that
+# DESeq2's independent filtering sets to padj = NA.
 # This demonstrates why multiple testing correction matters</code></pre>
 
       <h2>Part 3: Effect Size Analysis</h2>
@@ -180,10 +188,21 @@ top10[, c("log2FoldChange", "lfcSE", "CI_lower", "CI_upper", "padj")]
       <pre><code># Himes et al. reported CRISPLD2 as a key dex-responsive gene
 # Let's check our results
 
+# The airway row names are Ensembl gene IDs (ENSG...), not gene symbols,
+# so searching rownames(res) for "CRISPLD2" would find nothing.
+# Add gene symbols first (ENSEMBL -> SYMBOL):
+library(AnnotationDbi)
+library(org.Hs.eg.db)
+res$symbol <- mapIds(org.Hs.eg.db,
+                     keys = rownames(res),
+                     keytype = "ENSEMBL",
+                     column = "SYMBOL",
+                     multiVals = "first")
+
 known_genes <- c("CRISPLD2", "DUSP1", "KLF15", "PER1", "TSC22D3")
 
 for (gene in known_genes) {
-  idx <- grep(gene, rownames(res))
+  idx <- which(res$symbol == gene)
   if (length(idx) > 0) {
     r <- res[idx[1], ]
     cat(sprintf("\n%s: log2FC = %.2f, padj = %.2e %s",
@@ -191,6 +210,8 @@ for (gene in known_genes) {
         r$log2FoldChange,
         r$padj,
         ifelse(!is.na(r$padj) & r$padj < 0.05, "SIGNIFICANT", "not significant")))
+  } else {
+    cat(sprintf("\n%s: symbol not found in the annotation", gene))
   }
 }</code></pre>
 
@@ -198,13 +219,24 @@ for (gene in known_genes) {
       <pre><code># How many genes could we detect with only 2 replicates instead of 4?
 library(RNASeqPower)
 
-# Estimate CV from the data
-# CV = SD / mean for each gene
-cv_estimates <- apply(counts(dds)[rowSums(counts(dds)) > 100, ], 1, function(x) {
-  sd(x) / mean(x)
-})
+# Estimate the CV from the data: within each condition, on normalised counts.
+# (SD/mean over all 8 raw counts would mix the treatment effect and
+# sequencing-depth differences into the "noise".)
+norm_counts <- counts(dds, normalized = TRUE)
+keep <- rowSums(counts(dds)) > 100
+cv_within <- function(x, group) {
+  # average of the two per-condition CVs (SD / mean) for one gene
+  mean(tapply(x, group, function(v) sd(v) / mean(v)))
+}
+cv_estimates <- apply(norm_counts[keep, ], 1, cv_within,
+                      group = colData(dds)$dex)
 median_cv <- median(cv_estimates, na.rm = TRUE)
-cat("Median CV:", round(median_cv, 3))
+cat("Median within-group CV:", round(median_cv, 3))
+
+# Caveat: rnapower() expects the biological CV. This CV still includes Poisson
+# counting noise (large for low-count genes), so it tends to overestimate it.
+# Cross-check with DESeq2's dispersions, where biological CV = sqrt(dispersion):
+# sqrt(median(dispersions(dds), na.rm = TRUE))
 
 # Power with n=2 vs n=4 vs n=8
 for (n in c(2, 4, 8)) {
@@ -226,11 +258,11 @@ cat("
 - PCA: PC1 explains [X]% of variance; samples [do/do not] separate by treatment
 
 ### Statistical Testing
-- Method: DESeq2 with Benjamini-Hochberg FDR correction
+- Method: DESeq2 (design ~ cell + dex) with Benjamini-Hochberg FDR correction
 - Genes tested: [N]
 - Significant (padj < 0.05): [N]
 - Significant with |log2FC| > 1: [N]
-- False positives avoided by FDR correction: [raw_sig - adj_sig]
+- Significant at raw p < 0.05 but not after FDR: [raw_sig - adj_sig] (many expected to be false positives)
 
 ### Effect Sizes
 - Upregulated: [N] genes
@@ -256,7 +288,7 @@ cat("
         <li><strong>S4 Confidence Intervals:</strong> Computed CIs on fold changes using lfcSE</li>
         <li><strong>S5 P-values:</strong> Interpreted p-value histogram, understood what it means</li>
         <li><strong>S6 Effect size:</strong> Separated statistical from biological significance</li>
-        <li><strong>S7 Multiple testing:</strong> Compared raw vs adjusted p-values, quantified false positives avoided</li>
+        <li><strong>S7 Multiple testing:</strong> Compared raw vs adjusted p-values, counted the genes that lose significance after FDR correction</li>
         <li><strong>S10 Correlation:</strong> Sample-sample correlation matrix for QC</li>
         <li><strong>S13 PCA:</strong> Used PCA to check sample quality and batch effects</li>
         <li><strong>S14 Experimental design:</strong> Power analysis for different sample sizes</li>

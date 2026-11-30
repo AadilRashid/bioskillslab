@@ -24,7 +24,7 @@
 
       <h2>Logistic Regression — The Interpretable Baseline</h2>
       <p>Despite its name, logistic regression is a classification algorithm. It finds a linear decision boundary in feature space by learning a weight for each feature — in our case, a weight for each principal component from Chapter 7.</p>
-      <p>The model calculates a weighted sum of the features, passes it through a sigmoid function to produce a probability between 0 and 1, and classifies based on that probability. For multi-class problems like TCGA with 33 cancer types, it extends to one-vs-rest or softmax classification.</p>
+      <p>The model calculates a weighted sum of the features, passes it through a sigmoid function to produce a probability between 0 and 1, and classifies based on that probability. For multi-class problems like TCGA (33 cancer types in the full Pan-Cancer dataset, 5 in the course notebooks), it extends to one-vs-rest or softmax classification.</p>
       <p>The key advantage of logistic regression is interpretability. The learned weights tell you which features (principal components, or genes if you skip PCA) drive the predictions. A positive weight means higher values push toward the positive class. A negative weight means higher values push toward the negative class. You can look at the model and understand what it learned.</p>
 
       <pre><code>from sklearn.linear_model import LogisticRegression
@@ -50,7 +50,7 @@ print("\nPer-class performance:")
 print(classification_report(y_test, y_pred_lr,
                              target_names=le.classes_))</code></pre>
 
-      <p>On TCGA Pan-Cancer data with 50 PCA components, logistic regression typically achieves around 90-95% accuracy across 33 cancer types. That number alone should make you pause before reaching for a neural network. A linear model, on compressed features, in under a minute of training time, correctly classifies 9 out of 10 cancer samples from gene expression alone.</p>
+      <p>On the full 33-type TCGA Pan-Cancer matrix with 50 PCA components, logistic regression typically achieves around 90-95% accuracy. The Colab notebooks run a smaller 5-type, 750-sample subset (BRCA, LUAD, KIRC, PRAD, COAD), so the accuracy they print will differ from the 33-type figures quoted in this chapter. That number alone should make you pause before reaching for a neural network. A linear model, on compressed features, in under a minute of training time, correctly classifies 9 out of 10 cancer samples from gene expression alone.</p>
 
       <h3>Confusion Matrix</h3>
       <p>The accuracy number summarises everything into one figure. The confusion matrix shows you exactly where the model succeeds and fails — which cancer types are being confused with each other. This is where the biology lives.</p>
@@ -172,7 +172,7 @@ Difference                ~1%       12x slower      Less interpretable</code></p
 
       <div class="callout tip">
         <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> The baseline you just built is not trivial</strong>
-        <p>93% accuracy on 33-class cancer type prediction from gene expression alone, using a model that trains in seconds, is genuinely impressive. Many papers that report superior deep learning performance compare against much weaker baselines. Keep these numbers in mind when you read claims that foundation models are necessary for cancer classification tasks.</p>
+        <p>An accuracy of about 93% on the 33-class cancer type problem (full Pan-Cancer matrix; the notebooks run the easier 5-class version) from gene expression alone, using a model that trains in seconds, is genuinely impressive. Many papers that report superior deep learning performance compare against much weaker baselines. Keep these numbers in mind when you read claims that foundation models are necessary for cancer classification tasks.</p>
       </div>
 
       <div class="callout warning">
@@ -187,7 +187,7 @@ Difference                ~1%       12x slower      Less interpretable</code></p
 
       <div style="background:linear-gradient(135deg,rgba(56,189,248,.08),rgba(167,139,250,.08));border:1px solid var(--accent);border-radius:12px;padding:1.25rem;margin:1.5rem 0;">
         <p style="font-weight:600;margin:0;"><i data-lucide="target" style="width:16px;height:16px;display:inline;vertical-align:middle;margin-right:.5rem;"></i> Running Question Progress</p>
-        <p style="color:var(--text-muted);font-size:.9rem;margin:.5rem 0 0;">First answer: yes, we can predict cancer subtype from gene expression with ~93% accuracy using logistic regression and ~94% with random forest. The baseline is established. In Chapter 9 we ask whether neural networks do better.</p>
+        <p style="color:var(--text-muted);font-size:.9rem;margin:.5rem 0 0;">First answer: yes, we can predict cancer type from gene expression: about 93% accuracy with logistic regression and about 94% with random forest on the 33-class full matrix (the 5-class notebook prints its own numbers). The baseline is established. In Chapter 9 we ask whether neural networks do better.</p>
       </div>
 
       <div class="module-nav">

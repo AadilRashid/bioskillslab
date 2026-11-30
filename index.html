@@ -3,45 +3,103 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BioSkills Lab â€” Learn Bioinformatics Free</title>
-  <meta name="description" content="Free, self-paced, hands-on bioinformatics course. Master Unix, Python, R, genomics tools, SAM/BAM, RNA-Seq, variant calling with interactive terminal simulator and quizzes.">
-  <meta name="keywords" content="bioinformatics, learn bioinformatics, unix bioinformatics, RNA-Seq, genomics, FASTQ, SAM BAM, samtools, BWA, BLAST, DESeq2, free course, interactive">
-  <meta name="author" content="BioSkills Lab">
-  <meta name="robots" content="index, follow">
+  <title>BioSkills Lab — Free Bioinformatics, Statistics &amp; AI for Genomics Courses</title>
+  <meta name="description" content="Free, self-paced, hands-on courses in bioinformatics, biostatistics and AI for genomics. Unix, Python, R, RNA-Seq, variant calling, single-cell analysis and foundation models, with an interactive terminal, 300+ quiz questions, projects and verifiable certificates.">
+  <meta name="keywords" content="bioinformatics course, learn bioinformatics, biostatistics for biologists, AI for genomics, machine learning genomics, single-cell RNA-seq, RNA-Seq, variant calling, Unix for bioinformatics, free course, interactive">
+  <meta name="author" content="Aadil Rashid Bhat">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="color-scheme" content="dark light">
   <link rel="canonical" href="https://bioskillslab.dev/">
 
-  <!-- Open Graph (Facebook, LinkedIn) -->
+  <!-- Open Graph (Facebook, LinkedIn, WhatsApp) -->
   <meta property="og:type" content="website">
-  <meta property="og:title" content="BioSkills Lab: Learn Bioinformatics From Scratch">
-  <meta property="og:description" content="Free interactive course: Unix, Python, R, genomics tools, RNA-Seq, variant calling. Hands-on terminal simulator, 150+ quiz questions, self-paced.">
+  <meta property="og:title" content="BioSkills Lab: Free Bioinformatics, Statistics and AI for Genomics">
+  <meta property="og:description" content="Three free, interactive courses: bioinformatics data skills, statistics for biology and AI/ML for genomics. 44 chapters, 300+ quiz questions, 6 projects and verifiable certificates.">
   <meta property="og:url" content="https://bioskillslab.dev/">
   <meta property="og:image" content="https://bioskillslab.dev/img/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="BioSkills Lab: free courses in bioinformatics, statistics and AI for genomics">
   <meta property="og:site_name" content="BioSkills Lab">
   <meta property="og:locale" content="en_US">
 
-  <!-- Twitter Card -->
+  <!-- Twitter / X Card -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="BioSkills Lab: Learn Bioinformatics From Scratch">
-  <meta name="twitter:description" content="Free interactive bioinformatics course with built-in terminal simulator, 150+ hands-on quizzes, and 14 chapters from Unix to RNA-Seq.">
+  <meta name="twitter:title" content="BioSkills Lab: Free Bioinformatics, Statistics and AI for Genomics">
+  <meta name="twitter:description" content="Three free, interactive courses with a built-in terminal simulator, 300+ quiz questions, hands-on projects and verifiable certificates.">
   <meta name="twitter:image" content="https://bioskillslab.dev/img/og-card.png">
+  <meta name="twitter:image:alt" content="BioSkills Lab: free courses in bioinformatics, statistics and AI for genomics">
 
   <!-- Favicon -->
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>ðŸ§¬</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A7%AC%3C/text%3E%3C/svg%3E">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="css/style.css?v=20261128">
+  <link rel="stylesheet" href="css/modern.css?v=20261130">
+  <link rel="stylesheet" href="css/pages.css?v=20261130">
+
+  <!-- Icon library: pinned version with Subresource Integrity (was @latest). -->
+  <script src="https://unpkg.com/lucide@1.83.0/dist/umd/lucide.min.js" integrity="sha384-+q43d76peVxg8ebEnx/s7wsDPz11/ytrwuJnAfNJMS9asISEDqda+U1CHt9/BpVI" crossorigin="anonymous"></script>
+  <!-- If the CDN is unreachable the site still works, just without icons. -->
+  <script>window.lucide = window.lucide || { createIcons: function () {} };</script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "EducationalOrganization",
+        "@id": "https://bioskillslab.dev/#org",
+        "name": "BioSkills Lab",
+        "url": "https://bioskillslab.dev/",
+        "email": "contact@bioskillslab.dev",
+        "founder": { "@type": "Person", "name": "Aadil Rashid Bhat" }
+      },
+      {
+        "@type": "Course",
+        "name": "Bioinformatics Data Skills",
+        "description": "Free hands-on course: Unix, Git, Python, R, sequence formats, alignment, RNA-Seq, variant calling and reproducible pipelines, with four projects and a certificate exam.",
+        "url": "https://bioskillslab.dev/#/course/bioinfo",
+        "inLanguage": "en",
+        "isAccessibleForFree": true,
+        "provider": { "@id": "https://bioskillslab.dev/#org" }
+      },
+      {
+        "@type": "Course",
+        "name": "Statistics for Biology",
+        "description": "Free course on distributions, confidence intervals, p-values, multiple testing, regression, PCA and experimental design, with a project on real RNA-Seq data and a certificate exam.",
+        "url": "https://bioskillslab.dev/#/course/stats",
+        "inLanguage": "en",
+        "isAccessibleForFree": true,
+        "provider": { "@id": "https://bioskillslab.dev/#org" }
+      },
+      {
+        "@type": "Course",
+        "name": "AI/ML for Genomics",
+        "description": "Free course from first principles to foundation models: classifiers, neural networks, VAEs, scVI, DNA language models and AlphaGenome, ending with a capstone that asks whether the complexity actually helps.",
+        "url": "https://bioskillslab.dev/#/course/aiml",
+        "inLanguage": "en",
+        "isAccessibleForFree": true,
+        "provider": { "@id": "https://bioskillslab.dev/#org" }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
+<a class="skip-link" href="#content">Skip to main content</a>
+<noscript><div class="noscript-msg">BioSkills Lab runs entirely in your browser and needs JavaScript. Please enable it to use the courses.</div></noscript>
+<div id="routeAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 <div class="app">
-  <aside class="sidebar" id="sidebar">
+  <aside class="sidebar" id="sidebar" aria-label="Course navigation">
     <div class="sidebar-header">
-      <div class="logo"><i data-lucide="dna" style="width:28px;height:28px;color:var(--accent)"></i></div>
+      <div class="logo" aria-hidden="true"><i data-lucide="dna" style="width:28px;height:28px;color:var(--accent)"></i></div>
       <div style="flex:1;">
         <h2><span class="brand-bio">BioSkills</span> <span class="brand-rest">Lab</span></h2>
+        <label class="sr-only" for="courseSelector">Choose a course</label>
         <select id="courseSelector" style="width:100%;margin-top:.4rem;padding:.3rem .5rem;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.75rem;cursor:pointer;">
           <option value="bioinfo">Bioinformatics Data Skills</option>
           <option value="stats">Statistics for Biology</option>
@@ -49,111 +107,118 @@
         </select>
       </div>
     </div>
-    <nav class="sidebar-nav" id="sidebarNav">
-      <a href="#" data-page="home" class="active"><i data-lucide="home"></i> Home</a>
+    <nav class="sidebar-nav" id="sidebarNav" aria-label="Chapters">
+      <a href="#/" data-page="home" class="active"><i data-lucide="home"></i> Home</a>
 
       <!-- BIOINFORMATICS COURSE -->
       <div id="nav-bioinfo">
+        <a href="#/course/bioinfo" data-page="course-bioinfo" data-part="1"><i data-lucide="map"></i> Course overview</a>
         <div class="nav-section" data-part="1">Foundations</div>
-        <a href="#" data-page="ch1" data-part="1"><i data-lucide="book-open"></i> 1. What is Bioinformatics?</a>
-        <a href="#" data-page="ch2" data-part="1"><i data-lucide="settings"></i> 2. Setting Up Your Environment</a>
-        <a href="#" data-page="ch3" data-part="1"><i data-lucide="terminal"></i> 3. Unix Fundamentals</a>
-        <a href="#" data-page="ch4" data-part="1"><i data-lucide="file-code-2"></i> 4. Advanced Shell &amp; Scripting</a>
-        <a href="#" data-page="ch5" data-part="1"><i data-lucide="git-branch"></i> 5. Version Control with Git</a>
+        <a href="#/ch1" data-page="ch1" data-part="1"><i data-lucide="book-open"></i> 1. What is Bioinformatics?</a>
+        <a href="#/ch2" data-page="ch2" data-part="1"><i data-lucide="settings"></i> 2. Setting Up Your Environment</a>
+        <a href="#/ch3" data-page="ch3" data-part="1"><i data-lucide="terminal"></i> 3. Unix Fundamentals</a>
+        <a href="#/ch4" data-page="ch4" data-part="1"><i data-lucide="file-code-2"></i> 4. Advanced Shell &amp; Scripting</a>
+        <a href="#/ch5" data-page="ch5" data-part="1"><i data-lucide="git-branch"></i> 5. Version Control with Git</a>
 
         <div class="nav-section" data-part="2">Programming</div>
-        <a href="#" data-page="ch6" data-part="2"><i data-lucide="code-2"></i> 6. Python for Bioinformatics</a>
-        <a href="#" data-page="ch7" data-part="2"><i data-lucide="bar-chart-3"></i> 7. R &amp; Bioconductor</a>
+        <a href="#/ch6" data-page="ch6" data-part="2"><i data-lucide="code-2"></i> 6. Python for Bioinformatics</a>
+        <a href="#/ch7" data-page="ch7" data-part="2"><i data-lucide="bar-chart-3"></i> 7. R &amp; Bioconductor</a>
 
         <div class="nav-section" data-part="3">Data &amp; Formats</div>
-        <a href="#" data-page="ch8" data-part="3"><i data-lucide="database"></i> 8. Biological Databases</a>
-        <a href="#" data-page="ch9" data-part="3"><i data-lucide="flask-conical"></i> 9. Sequence Formats &amp; QC</a>
-        <a href="#" data-page="ch10" data-part="3"><i data-lucide="crosshair"></i> 10. Sequence Alignment</a>
-        <a href="#" data-page="ch11" data-part="3"><i data-lucide="ruler"></i> 11. Genomic Ranges &amp; BEDTools</a>
+        <a href="#/ch8" data-page="ch8" data-part="3"><i data-lucide="database"></i> 8. Biological Databases</a>
+        <a href="#/ch9" data-page="ch9" data-part="3"><i data-lucide="flask-conical"></i> 9. Sequence Formats &amp; QC</a>
+        <a href="#/ch10" data-page="ch10" data-part="3"><i data-lucide="crosshair"></i> 10. Sequence Alignment</a>
+        <a href="#/ch11" data-page="ch11" data-part="3"><i data-lucide="ruler"></i> 11. Genomic Ranges &amp; BEDTools</a>
 
         <div class="nav-section" data-part="4">Analysis</div>
-        <a href="#" data-page="ch12" data-part="4"><i data-lucide="dna"></i> 12. RNA-Seq Analysis</a>
-        <a href="#" data-page="ch13" data-part="4"><i data-lucide="microscope"></i> 13. Variant Calling</a>
-        <a href="#" data-page="ch14" data-part="4"><i data-lucide="package"></i> 14. Reproducibility &amp; Pipelines</a>
+        <a href="#/ch12" data-page="ch12" data-part="4"><i data-lucide="dna"></i> 12. RNA-Seq Analysis</a>
+        <a href="#/ch13" data-page="ch13" data-part="4"><i data-lucide="microscope"></i> 13. Variant Calling</a>
+        <a href="#/ch14" data-page="ch14" data-part="4"><i data-lucide="package"></i> 14. Reproducibility &amp; Pipelines</a>
 
         <div class="nav-section" data-part="extras">Projects</div>
-        <a href="#" data-page="project1" data-part="extras"><i data-lucide="flask-conical"></i> Project 1: Mystery Microbe</a>
-        <a href="#" data-page="project2" data-part="extras"><i data-lucide="dna"></i> Project 2: RNA-Seq</a>
-        <a href="#" data-page="project3" data-part="extras"><i data-lucide="microscope"></i> Project 3: Variant Calling</a>
-        <a href="#" data-page="project4" data-part="extras"><i data-lucide="scan-line"></i> Project 4: Single-Cell RNA-Seq</a>
+        <a href="#/project1" data-page="project1" data-part="extras"><i data-lucide="flask-conical"></i> Project 1: Mystery Microbe</a>
+        <a href="#/project2" data-page="project2" data-part="extras"><i data-lucide="dna"></i> Project 2: RNA-Seq</a>
+        <a href="#/project3" data-page="project3" data-part="extras"><i data-lucide="microscope"></i> Project 3: Variant Calling</a>
+        <a href="#/project4" data-page="project4" data-part="extras"><i data-lucide="scan-line"></i> Project 4: Single-Cell RNA-Seq</a>
         <div class="nav-section" data-part="extras">Certificate</div>
-        <a href="#" data-page="exam" data-part="extras"><i data-lucide="award"></i> Final Exam &amp; Certificate</a>
-        <a href="#" data-page="verify" data-part="extras"><i data-lucide="shield-check"></i> Verify Certificate</a>
+        <a href="#/exam" data-page="exam" data-part="extras"><i data-lucide="award"></i> Final Exam &amp; Certificate</a>
+        <a href="#/verify" data-page="verify" data-part="extras"><i data-lucide="shield-check"></i> Verify Certificate</a>
         <div class="nav-section" data-part="extras">Resources</div>
-        <a href="#" data-page="resources" data-part="extras"><i data-lucide="library"></i> Resource Library</a>
-        <a href="#" data-page="glossary" data-part="extras"><i data-lucide="scroll-text"></i> Glossary</a>
-        <a href="#" data-page="cheatsheets" data-part="extras"><i data-lucide="clipboard-list"></i> Cheat Sheets</a>
+        <a href="#/resources" data-page="resources" data-part="extras"><i data-lucide="library"></i> Resource Library</a>
+        <a href="#/glossary" data-page="glossary" data-part="extras"><i data-lucide="scroll-text"></i> Glossary</a>
+        <a href="#/cheatsheets" data-page="cheatsheets" data-part="extras"><i data-lucide="clipboard-list"></i> Cheat Sheets</a>
       </div>
 
       <!-- STATISTICS COURSE -->
       <div id="nav-stats" style="display:none;">
+        <a href="#/course/stats" data-page="course-stats" data-part="1"><i data-lucide="map"></i> Course overview</a>
         <div class="nav-section" data-part="1">Foundations</div>
-        <a href="#" data-page="stat1" data-part="1"><i data-lucide="bar-chart-3"></i> S1. Why Statistics?</a>
-        <a href="#" data-page="stat2" data-part="1"><i data-lucide="bar-chart-3"></i> S2. Sample to Population</a>
-        <a href="#" data-page="stat3" data-part="1"><i data-lucide="bar-chart-3"></i> S3. Distributions</a>
-        <a href="#" data-page="stat4" data-part="1"><i data-lucide="bar-chart-3"></i> S4. Confidence Intervals</a>
+        <a href="#/stat1" data-page="stat1" data-part="1"><i data-lucide="bar-chart-3"></i> S1. Why Statistics?</a>
+        <a href="#/stat2" data-page="stat2" data-part="1"><i data-lucide="bar-chart-3"></i> S2. Sample to Population</a>
+        <a href="#/stat3" data-page="stat3" data-part="1"><i data-lucide="bar-chart-3"></i> S3. Distributions</a>
+        <a href="#/stat4" data-page="stat4" data-part="1"><i data-lucide="bar-chart-3"></i> S4. Confidence Intervals</a>
         <div class="nav-section" data-part="2">Testing &amp; Models</div>
-        <a href="#" data-page="stat5" data-part="2"><i data-lucide="bar-chart-3"></i> S5. P-Values</a>
-        <a href="#" data-page="stat6" data-part="2"><i data-lucide="bar-chart-3"></i> S6. Significance</a>
-        <a href="#" data-page="stat7" data-part="2"><i data-lucide="bar-chart-3"></i> S7. Multiple Testing</a>
-        <a href="#" data-page="stat8" data-part="2"><i data-lucide="bar-chart-3"></i> S8. t-tests</a>
-        <a href="#" data-page="stat9" data-part="2"><i data-lucide="bar-chart-3"></i> S9. ANOVA</a>
-        <a href="#" data-page="stat10" data-part="2"><i data-lucide="bar-chart-3"></i> S10. Regression</a>
-        <a href="#" data-page="stat11" data-part="2"><i data-lucide="bar-chart-3"></i> S11. GLMs</a>
+        <a href="#/stat5" data-page="stat5" data-part="2"><i data-lucide="bar-chart-3"></i> S5. P-Values</a>
+        <a href="#/stat6" data-page="stat6" data-part="2"><i data-lucide="bar-chart-3"></i> S6. Significance</a>
+        <a href="#/stat7" data-page="stat7" data-part="2"><i data-lucide="bar-chart-3"></i> S7. Multiple Testing</a>
+        <a href="#/stat8" data-page="stat8" data-part="2"><i data-lucide="bar-chart-3"></i> S8. t-tests</a>
+        <a href="#/stat9" data-page="stat9" data-part="2"><i data-lucide="bar-chart-3"></i> S9. ANOVA</a>
+        <a href="#/stat10" data-page="stat10" data-part="2"><i data-lucide="bar-chart-3"></i> S10. Regression</a>
+        <a href="#/stat11" data-page="stat11" data-part="2"><i data-lucide="bar-chart-3"></i> S11. GLMs</a>
         <div class="nav-section" data-part="3">Machine Learning</div>
-        <a href="#" data-page="stat12" data-part="3"><i data-lucide="bar-chart-3"></i> S12. Classification</a>
-        <a href="#" data-page="stat13" data-part="3"><i data-lucide="bar-chart-3"></i> S13. PCA &amp; Clustering</a>
+        <a href="#/stat12" data-page="stat12" data-part="3"><i data-lucide="bar-chart-3"></i> S12. Classification</a>
+        <a href="#/stat13" data-page="stat13" data-part="3"><i data-lucide="bar-chart-3"></i> S13. PCA &amp; Clustering</a>
         <div class="nav-section" data-part="4">Practice</div>
-        <a href="#" data-page="stat14" data-part="4"><i data-lucide="bar-chart-3"></i> S14. Experimental Design</a>
-        <a href="#" data-page="stat15" data-part="4"><i data-lucide="bar-chart-3"></i> S15. Statistical Traps</a>
+        <a href="#/stat14" data-page="stat14" data-part="4"><i data-lucide="bar-chart-3"></i> S14. Experimental Design</a>
+        <a href="#/stat15" data-page="stat15" data-part="4"><i data-lucide="bar-chart-3"></i> S15. Statistical Traps</a>
         <div class="nav-section" data-part="extras">Project</div>
-        <a href="#" data-page="statproject" data-part="extras"><i data-lucide="flask-conical"></i> Project: RNA-Seq Statistics</a>
+        <a href="#/statproject" data-page="statproject" data-part="extras"><i data-lucide="flask-conical"></i> Project: RNA-Seq Statistics</a>
         <div class="nav-section" data-part="extras">Certificate</div>
-        <a href="#" data-page="stat-exam" data-part="extras"><i data-lucide="award"></i> Final Exam &amp; Certificate</a>
+        <a href="#/stat-exam" data-page="stat-exam" data-part="extras"><i data-lucide="award"></i> Final Exam &amp; Certificate</a>
+        <a href="#/verify" data-page="verify" data-part="extras"><i data-lucide="shield-check"></i> Verify Certificate</a>
         <div class="nav-section" data-part="extras">Resources</div>
-        <a href="#" data-page="stat-resources" data-part="extras"><i data-lucide="library"></i> Statistics Resources</a>
-        <a href="#" data-page="stat-glossary" data-part="extras"><i data-lucide="scroll-text"></i> Stats Glossary</a>
+        <a href="#/stat-resources" data-page="stat-resources" data-part="extras"><i data-lucide="library"></i> Statistics Resources</a>
+        <a href="#/stat-glossary" data-page="stat-glossary" data-part="extras"><i data-lucide="scroll-text"></i> Stats Glossary</a>
       </div>
 
-      <!-- AI/ML COURSE (placeholder) -->
+      <!-- AI/ML COURSE -->
       <div id="nav-aiml" style="display:none;">
-        <div class="nav-section" data-part="3">Coming Soon</div>
+        <a href="#/course/aiml" data-page="course-aiml" data-part="1"><i data-lucide="map"></i> Course overview</a>
         <div class="nav-section" data-part="1">Foundations</div>
-        <a href="#" data-page="aiml1" data-part="1"><i data-lucide="cpu"></i> 1. AI, ML, DL, LLMs</a>
-        <a href="#" data-page="aiml2" data-part="1"><i data-lucide="box"></i> 2. What is a Model?</a>
-        <a href="#" data-page="aiml3" data-part="1"><i data-lucide="git-branch"></i> 3. Classification, Regression &amp; Clustering</a>
-        <a href="#" data-page="aiml4" data-part="1"><i data-lucide="bar-chart-2"></i> 4. How Do We Know a Model is Good?</a>
-        <a href="#" data-page="aiml5" data-part="1"><i data-lucide="split"></i> 5. Supervised vs Unsupervised</a>
-        <a href="#" data-page="aiml6" data-part="1"><i data-lucide="alert-octagon"></i> 6. When NOT to Use AI</a>
+        <a href="#/aiml1" data-page="aiml1" data-part="1"><i data-lucide="cpu"></i> 1. AI, ML, DL, LLMs</a>
+        <a href="#/aiml2" data-page="aiml2" data-part="1"><i data-lucide="box"></i> 2. What is a Model?</a>
+        <a href="#/aiml3" data-page="aiml3" data-part="1"><i data-lucide="git-branch"></i> 3. Classification, Regression &amp; Clustering</a>
+        <a href="#/aiml4" data-page="aiml4" data-part="1"><i data-lucide="bar-chart-2"></i> 4. How Do We Know a Model is Good?</a>
+        <a href="#/aiml5" data-page="aiml5" data-part="1"><i data-lucide="split"></i> 5. Supervised vs Unsupervised</a>
+        <a href="#/aiml6" data-page="aiml6" data-part="1"><i data-lucide="alert-octagon"></i> 6. When NOT to Use AI</a>
         <div class="nav-section" data-part="2">Cancer Prediction</div>
-        <a href="#" data-page="aiml7" data-part="2"><i data-lucide="table"></i> 7. Biological Data and PCA</a>
-        <a href="#" data-page="aiml8" data-part="2"><i data-lucide="trees"></i> 8. Logistic Regression and Random Forests</a>
-        <a href="#" data-page="aiml9" data-part="2"><i data-lucide="network"></i> 9. Neural Networks and Autoencoders</a>
-        <a href="#" data-page="aiml10" data-part="2"><i data-lucide="infinity"></i> 10. Variational Autoencoders</a>
+        <a href="#/aiml7" data-page="aiml7" data-part="2"><i data-lucide="table"></i> 7. Biological Data and PCA</a>
+        <a href="#/aiml8" data-page="aiml8" data-part="2"><i data-lucide="trees"></i> 8. Logistic Regression and Random Forests</a>
+        <a href="#/aiml9" data-page="aiml9" data-part="2"><i data-lucide="network"></i> 9. Neural Networks and Autoencoders</a>
+        <a href="#/aiml10" data-page="aiml10" data-part="2"><i data-lucide="infinity"></i> 10. Variational Autoencoders</a>
         <div class="nav-section" data-part="3">Single-Cell AI</div>
-        <a href="#" data-page="aiml11" data-part="3"><i data-lucide="circle-dot"></i> 11. scVI and Single-Cell Representations</a>
-        <a href="#" data-page="aiml12" data-part="3"><i data-lucide="brain"></i> 12. Geneformer vs scGPT vs PCA</a>
+        <a href="#/aiml11" data-page="aiml11" data-part="3"><i data-lucide="circle-dot"></i> 11. scVI and Single-Cell Representations</a>
+        <a href="#/aiml12" data-page="aiml12" data-part="3"><i data-lucide="brain"></i> 12. Geneformer vs scGPT vs PCA</a>
         <div class="nav-section" data-part="4">Genomic Foundation Models</div>
-        <a href="#" data-page="aiml13" data-part="4"><i data-lucide="dna"></i> 13. DNA as Language</a>
-        <a href="#" data-page="aiml14" data-part="4"><i data-lucide="layers"></i> 14. AlphaGenome, Multi-Omics and GNNs</a>
+        <a href="#/aiml13" data-page="aiml13" data-part="4"><i data-lucide="dna"></i> 13. DNA as Language</a>
+        <a href="#/aiml14" data-page="aiml14" data-part="4"><i data-lucide="layers"></i> 14. AlphaGenome, Multi-Omics and GNNs</a>
         <div class="nav-section" data-part="extras">Frontier</div>
-        <a href="#" data-page="aiml15" data-part="extras"><i data-lucide="sparkles"></i> 15. Foundation Models and the Future</a>
+        <a href="#/aiml15" data-page="aiml15" data-part="extras"><i data-lucide="sparkles"></i> 15. Foundation Models and the Future</a>
         <div class="nav-section" data-part="extras">Capstone</div>
-        <a href="#" data-page="aiml-project" data-part="extras"><i data-lucide="trophy"></i> Capstone: Did It Actually Help?</a>
+        <a href="#/aiml-project" data-page="aiml-project" data-part="extras"><i data-lucide="trophy"></i> Capstone: Did It Actually Help?</a>
       </div>
 
+      <!-- ABOUT (all courses) -->
+      <div class="nav-section" data-part="extras">About</div>
+      <a href="#/credits" data-page="credits" data-part="extras"><i data-lucide="heart-handshake"></i> Sources &amp; Credits</a>
+      <a href="#/privacy" data-page="privacy" data-part="extras"><i data-lucide="shield-check"></i> Privacy &amp; Data</a>
     </nav>
   </aside>
 
   <!-- AUTH MODAL -->
-  <div id="authModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:1000;display:none;align-items:center;justify-content:center;">
-    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:2rem;width:100%;max-width:400px;margin:1rem;position:relative;">
-      <button onclick="closeAuthModal()" style="position:absolute;top:1rem;right:1rem;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:1.2rem;">âœ•</button>
+  <div id="authModal" role="dialog" aria-modal="true" aria-label="Account" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:2rem;width:100%;max-width:400px;margin:1rem;position:relative;max-height:90vh;overflow-y:auto;">
+      <button type="button" onclick="closeAuthModal()" aria-label="Close dialog" style="position:absolute;top:1rem;right:1rem;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:1.2rem;line-height:1;">✕</button>
       <div id="authModalContent"></div>
     </div>
   </div>
@@ -161,28 +226,35 @@
   <div class="main">
     <header class="topbar">
       <div class="topbar-left">
-        <button class="menu-btn" id="menuBtn"><i data-lucide="menu"></i></button>
-        <div class="breadcrumb" id="breadcrumb">Home</div>
+        <button type="button" class="menu-btn" id="menuBtn" aria-label="Open navigation menu" aria-controls="sidebar" aria-expanded="false"><i data-lucide="menu"></i></button>
+        <nav class="breadcrumb" id="breadcrumb" aria-label="Breadcrumb">Home</nav>
       </div>
       <div class="topbar-right">
-        <div class="progress-ring">
+        <button type="button" class="search-trigger" id="searchTrigger" aria-label="Search lessons (Ctrl+K)"><i data-lucide="search" style="width:16px;height:16px;"></i> <span class="search-label">Search</span> <kbd>Ctrl K</kbd></button>
+        <div class="progress-ring" title="Progress in the current course">
           <span id="progressText">0%</span>
-          <div class="bar"><div class="bar-fill" id="progressBar" style="width:0%"></div></div>
+          <div class="bar" id="progressWrap" role="progressbar" aria-label="Progress in the current course" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="bar-fill" id="progressBar" style="width:0%"></div></div>
         </div>
-        <button class="theme-toggle" id="themeToggle"><i data-lucide="moon"></i></button>
+        <button type="button" class="theme-toggle" id="themeToggle" aria-label="Switch between dark and light theme"><i data-lucide="moon"></i></button>
       </div>
     </header>
-    <div class="content" id="content"></div>
+    <main class="content" id="content" tabindex="-1"></main>
+    <footer class="site-footer">
+      <span>© 2026 BioSkills Lab · Free courses by Aadil Rashid Bhat, PhD</span>
+      <a href="#/credits">Sources &amp; credits</a>
+      <a href="#/privacy">Privacy &amp; data</a>
+      <a href="mailto:contact@bioskillslab.dev">Contact</a>
+      <a href="https://github.com/AadilRashid/bioskillslab" target="_blank" rel="noopener">GitHub</a>
+      <span>Content last reviewed November 2026</span>
+    </footer>
   </div>
 </div>
 
-</a>
-
-<script src="js/data.js"></script>
-<script src="js/terminal.js"></script>
-<script src="js/quiz.js"></script>
-<script src="js/forum.js"></script>
-<script src="js/app.js"></script>
+<script src="js/data.js?v=20261128"></script>
+<script src="js/terminal.js?v=20261128"></script>
+<script src="js/quiz.js?v=20261128"></script>
+<script src="js/forum.js?v=20261128"></script>
+<script src="js/pages.js?v=20261128"></script>
+<script src="js/app.js?v=20261128"></script>
 </body>
 </html>
-

@@ -23,10 +23,10 @@
       <h3>1. NCBI — National Center for Biotechnology Information</h3>
       <p>The US hub for biological data. NCBI hosts dozens of interconnected databases:</p>
       <ul>
-        <li><strong>GenBank</strong> — Nucleotide sequences (genes, genomes, mRNA). Over 2 billion sequences</li>
+        <li><strong>GenBank</strong> — Nucleotide sequences (genes, genomes, mRNA). About 7 billion sequences in total (Release 274, including WGS/TSA/TLS records)</li>
         <li><strong>SRA</strong> (Sequence Read Archive) — Raw sequencing reads. Over 70 petabytes. This is where you download FASTQ files from published studies</li>
         <li><strong>GEO</strong> (Gene Expression Omnibus) — Processed expression datasets (microarray, RNA-Seq)</li>
-        <li><strong>PubMed</strong> — 35+ million biomedical literature citations</li>
+        <li><strong>PubMed</strong> — 40+ million biomedical literature citations</li>
         <li><strong>dbSNP</strong> — Known genetic variants (SNPs, indels)</li>
         <li><strong>ClinVar</strong> — Clinically relevant variants and their disease associations</li>
         <li><strong>RefSeq</strong> — Curated reference sequences (higher quality than GenBank)</li>
@@ -53,11 +53,16 @@ ftp://ftp.ensembl.org/pub/release-110/
 └── variation/
     └── vcf/</code></pre>
 
+      <div class="callout tip">
+        <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Ensembl release numbers</strong>
+        <p>The Ensembl examples on this page pin release 110 so that the file names match. Check the Ensembl FTP site for the current release and change the number in the URLs and file names (for example <code>Homo_sapiens.GRCh38.110.gtf.gz</code>) to match.</p>
+      </div>
+
       <h3>3. UniProt</h3>
       <p>The definitive protein database. Two sections:</p>
       <ul>
-        <li><strong>Swiss-Prot</strong> — Manually curated, high quality (~570,000 entries)</li>
-        <li><strong>TrEMBL</strong> — Automatically annotated, much larger (~250 million entries)</li>
+        <li><strong>Swiss-Prot</strong> — Manually curated, high quality (~576,000 entries in release 2026_04)</li>
+        <li><strong>TrEMBL</strong> — Automatically annotated, much larger (~154 million entries in release 2026_04)</li>
       </ul>
       <p>Use UniProt for protein function, domains, structure, interactions, and disease associations.</p>
 
@@ -87,7 +92,7 @@ wget -i urls.txt</code></pre>
 
       <h3>Downloading from SRA</h3>
       <pre><code># Install SRA Toolkit
-conda install -c bioconda sra-tools
+conda install -c conda-forge -c bioconda sra-tools
 
 # Method 1: prefetch + fastq-dump (traditional)
 prefetch SRR1234567
@@ -117,13 +122,15 @@ scp -r user@server:/data/project/ ./local_project/</code></pre>
 md5sum file.fa.gz                    # MD5 hash
 sha256sum file.fa.gz                 # SHA-256 hash (more secure)
 
-# Verify against a published checksum
+# Verify against a published MD5 checksum (the real hash has 32 hex characters)
 echo "abc123def456  file.fa.gz" | md5sum -c
 # Output: file.fa.gz: OK
 
-# Ensembl provides CHECKSUMS files — always use them
+# Ensembl provides CHECKSUMS files: always use them. They hold the output of the
+# Unix "sum" command (not MD5), so "md5sum -c CHECKSUMS" will not work on them.
 wget https://ftp.ensembl.org/pub/release-110/fasta/homo_sapiens/dna/CHECKSUMS
-md5sum -c CHECKSUMS</code></pre>
+sum Homo_sapiens.GRCh38.dna.primary_assembly.fa.gz        # run on the file you downloaded
+grep -F "dna.primary_assembly.fa.gz" CHECKSUMS            # both numbers should match</code></pre>
 
       <div class="callout warning">
         <strong><i data-lucide="alert-triangle" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Corrupted Data = Corrupted Results</strong>
@@ -176,7 +183,7 @@ grep -c "^>" &lt;(zcat sequences.fasta.gz)</code></pre>
 
   <div class="tab-content" id="quiz">
     <div class="quiz-container">
-      <h3 style="margin-bottom:1rem;">Databases &amp; Data Quiz — 5 Free + 10 Premium</h3>
+      <h3 style="margin-bottom:1rem;">Databases &amp; Data Quiz — 10 Questions</h3>
 
       <div class="quiz-question" data-type="choice" data-answer="b">
         <h4><span class="q-num">1</span> Where would you download raw FASTQ files from a published sequencing study?</h4>
@@ -208,7 +215,7 @@ grep -c "^>" &lt;(zcat sequences.fasta.gz)</code></pre>
         <button class="quiz-option" data-value="b">Swiss-Prot is for DNA; TrEMBL is for protein</button>
         <button class="quiz-option" data-value="c">Swiss-Prot is free; TrEMBL requires a license</button>
         <button class="quiz-option" data-value="d">Swiss-Prot is newer; TrEMBL is the legacy version</button>
-        <div class="quiz-explanation" data-text="Swiss-Prot entries are reviewed by human curators — higher quality but smaller (~570K entries). TrEMBL is computationally annotated — much larger (~250M) but less reliable."></div>
+        <div class="quiz-explanation" data-text="Swiss-Prot entries are reviewed by human curators — higher quality but smaller (~576K entries). TrEMBL is computationally annotated — much larger (~154M) but less reliable."></div>
       </div>
 
       <div class="quiz-question" data-type="terminal" data-answer="fasterq-dump SRR1234567 --split-files||fastq-dump --split-files SRR1234567">

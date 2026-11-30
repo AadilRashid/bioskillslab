@@ -4,7 +4,7 @@
     <div class="meta">
       <span><i data-lucide="clock" style="width:14px;height:14px;display:inline;vertical-align:middle;"></i> ~75 min</span>
       <span><i data-lucide="signal" style="width:14px;height:14px;display:inline;vertical-align:middle;"></i> Advanced</span>
-      <span><i data-lucide="tag" style="width:14px;height:14px;display:inline;vertical-align:middle;"></i> Snakemake, Nextflow, Docker, Singularity, SQLite</span>
+      <span><i data-lucide="tag" style="width:14px;height:14px;display:inline;vertical-align:middle;"></i> Snakemake, Nextflow, Docker, Singularity/Apptainer, SQLite</span>
     </div>
   </div>
 
@@ -28,7 +28,7 @@ Level 4: Data archived (SRA / Zenodo / checksums)
 Level 5: Documentation complete (README, methods)</code></pre>
 
       <h2>Snakemake — Python-Based Workflows</h2>
-      <p>Snakemake is the most popular workflow manager in bioinformatics. It uses Python syntax, tracks file dependencies, and only re-runs steps whose inputs changed.</p>
+      <p>Snakemake is a widely used workflow manager in bioinformatics, alongside Nextflow/nf-core. It uses Python syntax, tracks file dependencies, and only re-runs steps whose inputs changed.</p>
 
       <h3>Basic Snakefile</h3>
       <pre><code># Snakefile
@@ -97,14 +97,25 @@ snakemake --cores 8
 # Generate workflow DAG visualization
 snakemake --dag | dot -Tpng > workflow.png
 
-# Run on a cluster (SLURM)
-snakemake --cores 100 --cluster "sbatch -p normal -n {threads} -t 4:00:00"
+# Run on a cluster (SLURM), Snakemake 8 or newer
+# One-time setup, in the same environment as Snakemake:
+#   conda install -c conda-forge snakemake-executor-plugin-slurm
+snakemake --executor slurm --jobs 100
+
+# Partition, runtime and memory go in each rule's resources: block or in a
+# profile (check the plugin documentation for the current resource names)
 
 # Use conda environments per rule
+# (newer Snakemake releases also accept --software-deployment-method conda)
 snakemake --cores 8 --use-conda
 
 # Force re-run of a specific rule
 snakemake --cores 8 --forcerun align</code></pre>
+
+      <div class="callout warning">
+        <strong><i data-lucide="info" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Snakemake 8 changed cluster execution</strong>
+        <p>Snakemake 8 removed the built-in <code>--cluster "sbatch ..."</code> option. Cluster submission now goes through executor plugins (for SLURM, <code>snakemake-executor-plugin-slurm</code>, selected with <code>--executor slurm</code>). Older tutorials and papers still show <code>--cluster</code>, which only works on Snakemake 7 and earlier. Run <code>snakemake --version</code> to see which one you have, and check the Snakemake plugin catalog for other schedulers.</p>
+      </div>
 
       <h3>Conda Integration</h3>
       <pre><code># In Snakefile, specify per-rule environments:
@@ -116,8 +127,8 @@ rule align:
 
 # envs/alignment.yml
 channels:
-  - bioconda
   - conda-forge
+  - bioconda
 dependencies:
   - bwa=0.7.17
   - samtools=1.17</code></pre>
@@ -161,7 +172,10 @@ workflow {
 nextflow run main.nf --reads 'data/*_{R1,R2}.fastq.gz' -profile docker
 
 # nf-core: community-curated production pipelines
-nextflow run nf-core/rnaseq --input samplesheet.csv --genome GRCh38 -profile docker</code></pre>
+# --outdir is required. -r pins an exact pipeline release, so the same pipeline code
+# and software versions are used every time you re-run (replace &lt;release&gt; with a version
+# listed on the pipeline's GitHub Releases page).
+nextflow run nf-core/rnaseq -r &lt;release&gt; --input samplesheet.csv --outdir results --genome GRCh38 -profile docker</code></pre>
 
       <div class="callout tip">
         <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Snakemake vs Nextflow</strong>
@@ -175,12 +189,13 @@ nextflow run nf-core/rnaseq --input samplesheet.csv --genome GRCh38 -profile doc
 
       <h3>Docker</h3>
       <pre><code># Dockerfile
-FROM continuumio/miniconda3:latest
+# Pin an exact base-image tag (or digest) instead of :latest, so a rebuild gives the same environment
+FROM continuumio/miniconda3:&lt;pinned-tag&gt;
 
-# Install tools
-RUN conda install -y -c bioconda -c conda-forge \
+# Install tools (example pins: use the versions you actually ran, see `conda list`)
+RUN conda install -y -c conda-forge -c bioconda \
     samtools=1.17 bwa=0.7.17 fastqc=0.12.1 \
-    star=2.7.11a subread=2.0.6 \
+    star=2.7.11b subread=2.0.6 \
     snakemake=7.32 multiqc=1.17
 
 WORKDIR /workspace
@@ -196,13 +211,15 @@ docker run -v $(pwd)/data:/workspace/data \
            -v $(pwd)/results:/workspace/results \
            rnaseq-pipeline:v1.0</code></pre>
 
-      <h3>Singularity (for HPC clusters)</h3>
-      <pre><code># Most HPC clusters don't allow Docker (security). Use Singularity instead:
-singularity pull docker://biocontainers/samtools:v1.17
-singularity exec samtools_v1.17.sif samtools --version
+      <h3>Singularity / Apptainer (for HPC clusters)</h3>
+      <p>Most HPC clusters don't allow Docker (it needs a privileged daemon), so they offer Singularity or its open-source continuation, <strong>Apptainer</strong> (now under the Linux Foundation). The workflow and the <code>.sif</code> image format are the same, and on many systems the <code>apptainer</code> command can replace <code>singularity</code> (check your cluster's documentation).</p>
+      <pre><code># BioContainers images live at quay.io/biocontainers/&lt;tool&gt;:&lt;version&gt;--&lt;build&gt;
+# (look up the exact tag on the BioContainers registry; do not guess it)
+singularity pull samtools.sif docker://quay.io/biocontainers/samtools:&lt;version&gt;--&lt;build&gt;
+singularity exec samtools.sif samtools --version
 
 # Run a container
-singularity exec samtools_v1.17.sif samtools sort input.bam -o sorted.bam</code></pre>
+singularity exec samtools.sif samtools sort input.bam -o sorted.bam</code></pre>
 
       <h2>Data Management with SQLite</h2>
       <p>For large result sets (millions of variants, expression values), SQLite provides fast querying without a server.</p>
@@ -262,7 +279,7 @@ for row in conn.execute(
 
   <div class="tab-content" id="quiz">
     <div class="quiz-container">
-      <h3 style="margin-bottom:1rem;">Reproducibility Quiz — 5 Free + 10 Premium</h3>
+      <h3 style="margin-bottom:1rem;">Reproducibility Quiz — 10 Questions</h3>
 
       <div class="quiz-question" data-type="choice" data-answer="c">
         <h4><span class="q-num">1</span> What is the main advantage of Snakemake over a plain Bash script?</h4>
@@ -297,7 +314,7 @@ for row in conn.execute(
         <button class="quiz-option" data-value="b">Singularity is faster</button>
         <button class="quiz-option" data-value="c">Docker doesn't work on Linux</button>
         <button class="quiz-option" data-value="d">Singularity has more packages</button>
-        <div class="quiz-explanation" data-text="Docker runs as root by default, which is unacceptable on shared HPC systems. Singularity runs as the current user and can pull Docker images, making it the standard for HPC."></div>
+        <div class="quiz-explanation" data-text="Docker's daemon runs as root by default, which is a security risk on shared HPC systems. Singularity (continued today as the open-source Apptainer) runs containers as the current user and can pull Docker images, so it is widely used on HPC."></div>
       </div>
 
       <div class="quiz-question premium" data-type="terminal" data-answer="snakemake --dag | dot -Tpng > workflow.png||snakemake --dag | dot -Tpng > dag.png">

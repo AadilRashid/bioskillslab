@@ -13,33 +13,40 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $data    = json_decode(file_get_contents('php://input'), true);
-$answers = isset($data['answers']) ? $data['answers'] : [];
-$course  = isset($data['course'])  ? trim($data['course']) : 'bioinfo';
+if (!is_array($data)) { $data = []; }
+$answers = (isset($data['answers']) && is_array($data['answers'])) ? $data['answers'] : [];
+$course  = isset($data['course']) ? $data['course'] : null;
+
+// Only these two courses exist. The value must match exactly (no default, no trimming,
+// no case folding). Anything else is rejected before grading or storing.
+if (!is_string($course) || !in_array($course, ['bioinfo', 'stats'], true)) {
+  http_response_code(400); echo json_encode(['error' => 'Invalid course']); exit;
+}
 
 // Answer key — 30 questions
 $answer_key_bioinfo = [
   1=>'c', 2=>'c', 3=>'a', 4=>'d', 5=>'c',
   6=>'d', 7=>'c', 8=>'a', 9=>'a', 10=>'b',
   11=>'d', 12=>'a', 13=>'c', 14=>'b', 15=>'c',
-  16=>'a', 17=>'d', 18=>'b', 19=>'b', 20=>'c',
+  16=>'a', 17=>'c', 18=>'b', 19=>'b', 20=>'c',
   21=>'b', 22=>'b', 23=>'b', 24=>'c', 25=>'b',
-  26=>'a', 27=>'c', 28=>'b', 29=>'b', 30=>'b'
+  26=>'b', 27=>'b', 28=>'b', 29=>'b', 30=>'b'
 ];
 
 $answer_key_stats = [
-  1=>'c', 2=>'b', 3=>'a', 4=>'d', 5=>'b',
-  6=>'c', 7=>'d', 8=>'a', 9=>'c', 10=>'b',
-  11=>'a', 12=>'c', 13=>'b', 14=>'d', 15=>'a',
-  16=>'c', 17=>'b', 18=>'d', 19=>'a', 20=>'c',
-  21=>'b', 22=>'a', 23=>'c', 24=>'b', 25=>'d',
-  26=>'a', 27=>'c', 28=>'b', 29=>'a', 30=>'c'
+  1=>'c', 2=>'b', 3=>'a', 4=>'c', 5=>'c',
+  6=>'a', 7=>'c', 8=>'b', 9=>'c', 10=>'a',
+  11=>'d', 12=>'b', 13=>'a', 14=>'b', 15=>'b',
+  16=>'b', 17=>'b', 18=>'b', 19=>'b', 20=>'b',
+  21=>'b', 22=>'b', 23=>'b', 24=>'b', 25=>'b',
+  26=>'b', 27=>'b', 28=>'b', 29=>'b', 30=>'b'
 ];
 
 $answer_key = $course === 'stats' ? $answer_key_stats : $answer_key_bioinfo;
 
 $correct = 0;
 foreach ($answer_key as $q => $correct_ans) {
-  if (isset($answers[$q]) && strtolower($answers[$q]) === $correct_ans) {
+  if (isset($answers[$q]) && is_string($answers[$q]) && strtolower($answers[$q]) === $correct_ans) {
     $correct++;
   }
 }

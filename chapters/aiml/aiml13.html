@@ -17,15 +17,17 @@
   <div class="tab-content active" id="lesson">
     <div class="lesson">
 
+      <p style="color:var(--text-muted);font-size:.85rem;margin:0 0 1rem;">Last reviewed: November 2026</p>
+
       <h2>From Cells to Sequences</h2>
       <p>Chapters 11 and 12 focused on gene expression — what is being transcribed in individual cells. This chapter shifts to the DNA sequence itself — what determines whether genes are transcribed at all. Regulatory genomics is the field that asks how the genome is controlled, and it is one of the areas where AI has made some of its most genuine and reproducible advances in biology.</p>
       <p>The key insight driving this chapter is simple: DNA is a sequence of characters (A, T, C, G), and language models are very good at understanding sequences. The same transformer architecture that models the relationships between words in a sentence can model the relationships between nucleotide positions in a DNA sequence — with one critical difference. In language, words are separated by spaces and their boundaries are clear. In DNA, the relevant units (transcription factor binding motifs, splice sites, regulatory elements) are embedded in a continuous string of 3 billion characters with no delimiters. The challenge is tokenisation: how do you break DNA into meaningful units?</p>
 
       <h2>Tokenising DNA — The k-mer Approach</h2>
-      <p>The simplest and most widely used approach is k-mer tokenisation. Rather than treating each nucleotide as a token, you use overlapping windows of k nucleotides. For k=6, the sequence ATCGATCG becomes: ATCGAT, TCGATC, CGATCG — overlapping hexamers that capture local sequence context.</p>
+      <p>The simplest approach, and the one the original DNABERT used, is k-mer tokenisation. Rather than treating each nucleotide as a token, you use overlapping windows of k nucleotides. For k=6, the sequence ATCGATCG becomes: ATCGAT, TCGATC, CGATCG — overlapping hexamers that capture local sequence context.</p>
 
       <pre><code>Sequence:  A T C G A T C G A T
-k=3 tokens: ATC, TCG, CGA, GAT, ATC, TCG, GAT
+k=3 tokens: ATC, TCG, CGA, GAT, ATC, TCG, CGA, GAT
 k=6 tokens: ATCGAT, TCGATC, CGATCG, GATCGA, ATCGAT
 
 Vocabulary size:
@@ -33,7 +35,7 @@ Vocabulary size:
   k=4: 4^4 = 256 possible tetramers
   k=6: 4^6 = 4096 possible hexamers</code></pre>
 
-      <p>The choice of k involves a trade-off. Small k captures local sequence features but misses longer-range context. Large k captures more context but has an exponentially growing vocabulary and sparser representations. k=6 is the standard choice for most DNA language models, striking a balance between context and tractability.</p>
+      <p>The choice of k involves a trade-off. Small k captures local sequence features but misses longer-range context. Large k captures more context but has an exponentially growing vocabulary and sparser representations. The original DNABERT used overlapping k-mers (it released models for k = 3, 4, 5 and 6, and the 6-mer model is the best known), which struck a balance between context and tractability. k-mers are no longer the default. As of November 2026, DNABERT-2 uses byte-pair encoding (BPE), and HyenaDNA, Caduceus and Evo read single nucleotides, with one token per base.</p>
 
       <h2>DNABERT — BERT for the Genome</h2>
       <p>DNABERT (Ji et al., Bioinformatics 2021) applies the BERT pretraining paradigm to human DNA sequences. It tokenises the genome into overlapping k-mers and uses masked language modelling — randomly masking k-mer tokens and training the model to predict them from context — to learn general representations of DNA sequence.</p>
@@ -56,15 +58,16 @@ model = AutoModel.from_pretrained(
 )
 model.eval()
 
-# Example: embed a DNA sequence
+# Example: embed a DNA sequence (usage as in the DNABERT-2 model card on Hugging Face)
 sequence = "ATCGATCGATCGATCGATCGATCGATCGATCG"
-inputs   = tokenizer(sequence, return_tensors='pt')
+inputs   = tokenizer(sequence, return_tensors='pt')["input_ids"]
 
 with torch.no_grad():
-    outputs  = model(**inputs)
-    # outputs.last_hidden_state: (batch, seq_len, hidden_size)
+    # With trust_remote_code=True the model returns a tuple, not an object with
+    # .last_hidden_state. Element 0 holds the hidden states.
+    hidden_states = model(inputs)[0]            # (1, seq_len, 768)
     # Pool across sequence positions to get one vector per sequence
-    embedding = outputs.last_hidden_state.mean(dim=1)  # (1, 768)
+    embedding = hidden_states[0].mean(dim=0)    # (768,)
     print(f"Sequence embedding shape: {embedding.shape}")</code></pre>
 
       <h3>Fine-tuning DNABERT-2 for Promoter Prediction</h3>
@@ -115,52 +118,48 @@ for epoch in range(5):
     print(f"Epoch {epoch+1}: loss = {loss.item():.4f}")</code></pre>
 
       <h2>Enformer — Long-Range Regulatory Prediction</h2>
-      <p>DNABERT models sequences up to a few thousand base pairs. But gene regulation operates at scales of hundreds of thousands of base pairs. Enhancers can act on genes 500,000 base pairs away. Understanding gene expression from sequence requires a model that can look across these distances.</p>
-      <p>Enformer (Avsec et al., Nature Methods 2021) was designed specifically for this challenge. It takes 196,608 base pairs of DNA sequence as input and predicts 5,313 genomic tracks — gene expression across tissues, chromatin accessibility, histone modifications, transcription factor binding, and more — from the sequence alone.</p>
+      <p>DNABERT models sequences up to a few thousand base pairs. But gene regulation operates over much longer distances: many enhancers sit tens of kilobases or more from the genes they control. Understanding gene expression from sequence requires a model that can look across those distances.</p>
+      <p>Enformer (Avsec et al., Nature Methods 2021) was designed specifically for this challenge. It takes 196,608 base pairs of DNA sequence as input and predicts 5,313 genomic tracks — gene expression across tissues, chromatin accessibility, histone modifications, transcription factor binding, and more — from the sequence alone. It can only use sequence inside that 196,608 bp window, which is about ±98 kb around the centre of the region it predicts, so enhancers farther away than that are invisible to it.</p>
       <p>The architecture combines a convolutional stem (for local feature extraction) with a transformer tower (for long-range interactions). The attention mechanism allows the model to directly attend to distant enhancers when predicting gene expression at a given position. This long-range attention is the key capability that earlier CNN-based models like DeepSEA lacked.</p>
 
-      <pre><code>pip install enformer-pytorch
+      <p>The example below follows the usage in the enformer-pytorch README (github.com/lucidrains/enformer-pytorch, checked November 2026): integer-encoded input of shape (batch, 196608) and output heads for human and mouse. The README asks for version 0.8.0 or later when you use <code>from_pretrained</code>. The CAGE track range was checked against the track list <code>targets_human.txt</code> in the Basenji repository (calico/basenji, manuscripts/cross2020).</p>
 
-import enformer_pytorch
-from enformer_pytorch import Enformer
+      <pre><code># pip install enformer-pytorch
 import torch
+from enformer_pytorch import from_pretrained
 
 # Load pretrained Enformer
-enformer = Enformer.from_pretrained('EleutherAI/enformer-official-rough')
+enformer = from_pretrained('EleutherAI/enformer-official-rough')
 enformer.eval()
 
-# Predict from sequence (196,608 bp = 196kb window)
-# Input: one-hot encoded DNA, shape (batch, 4, 196608)
-# A=0, C=1, G=2, T=3
+# Input: integer-encoded DNA, shape (batch, 196608), for A, C, G, T, N in that order
+# (A=0, C=1, G=2, T=3, N=4). enformer-pytorch also accepts one-hot input
+# (see seq_indices_to_one_hot in its README).
+def encode_sequence(sequence):
+    mapping = {'A': 0, 'C': 1, 'G': 2, 'T': 3, 'N': 4}
+    return torch.tensor([mapping.get(base, 4) for base in sequence.upper()])
 
-def one_hot_encode(sequence):
-    mapping = {'A': 0, 'C': 1, 'G': 2, 'T': 3, 'N': 0}
-    encoded = torch.zeros(4, len(sequence))
-    for i, base in enumerate(sequence.upper()):
-        if base in mapping:
-            encoded[mapping[base], i] = 1
-    return encoded
-
-# Load a 196kb sequence around a gene of interest (e.g. from Ensembl)
-seq = "ATCG..."  # 196,608 characters
-x   = one_hot_encode(seq).unsqueeze(0)  # (1, 4, 196608)
+# Load a 196,608 bp sequence centred on the region of interest (e.g. from Ensembl)
+seq = "ATCG..."  # placeholder: 196,608 characters
+x   = encode_sequence(seq).unsqueeze(0)  # (1, 196608)
 
 with torch.no_grad():
     predictions = enformer(x)
     # predictions['human']: shape (1, 896, 5313)
-    # 896 bins of 128bp each covering the central 114,688 bp
-    # 5313 tracks: CAGE, DNase, ChIP-seq, etc.
+    # 896 bins of 128 bp each covering the central 114,688 bp
+    # 5313 human tracks, in this order: DNase (0-673), ATAC (674-683),
+    # ChIP-seq for TFs and histone marks (684-4674), CAGE (4675-5312)
 
 # Extract gene expression prediction (CAGE tracks)
-cage_tracks = predictions['human'][:, :, :675]  # first 675 tracks are CAGE
-print(f"CAGE predictions shape: {cage_tracks.shape}")</code></pre>
+cage_tracks = predictions['human'][:, :, 4675:]  # the last 638 tracks are CAGE
+print(f"CAGE predictions shape: {cage_tracks.shape}")  # (1, 896, 638)</code></pre>
 
       <h3>Variant Effect Prediction with Enformer</h3>
       <p>One of Enformer's most powerful applications is predicting the regulatory effect of variants. For a given SNP, you run Enformer on the reference sequence and the alternative sequence and compare the predicted tracks. Variants that substantially change predicted gene expression or chromatin accessibility are likely to be functionally important.</p>
 
       <pre><code>def predict_variant_effect(ref_seq, alt_seq, enformer):
-    x_ref = one_hot_encode(ref_seq).unsqueeze(0)
-    x_alt = one_hot_encode(alt_seq).unsqueeze(0)
+    x_ref = encode_sequence(ref_seq).unsqueeze(0)
+    x_alt = encode_sequence(alt_seq).unsqueeze(0)
 
     with torch.no_grad():
         pred_ref = enformer(x_ref)['human']
@@ -177,27 +176,16 @@ max_effect_track = effect.abs().max(dim=-1).values.max().item()
 print(f"Maximum predicted regulatory effect: {max_effect_track:.3f}")</code></pre>
 
       <h2>The Nucleotide Transformer — Scale and Transfer</h2>
-      <p>The Nucleotide Transformer (Dalla-Torre et al., 2023) takes the DNA language model approach further, training models from 500 million to 2.5 billion parameters on genomes from 3,202 different species. The multi-species pretraining is the key innovation: evolutionary conservation across species is one of the strongest signals for functional importance, and a model trained on hundreds of species learns to recognise conserved functional elements that species-specific models miss.</p>
-      <p>The Nucleotide Transformer is available through the Hugging Face hub and can be used via the standard transformers API, making it one of the most accessible genomic foundation models for practical use.</p>
+      <p>The Nucleotide Transformer (Dalla-Torre et al., Nature Methods 22:287-297, 2025; first posted as a preprint in 2023) takes the DNA language model approach further. Its models range from 50 million to 2.5 billion parameters and were pretrained on DNA from the human reference genome, 3,202 human genomes and 850 genomes from a wide range of other species (so 3,202 counts human genomes, not species). The multi-species models are a key design choice: evolutionary conservation across species is one of the strongest signals for functional importance, and a model that sees hundreds of species can pick up conserved sequence patterns.</p>
+      <p>InstaDeep publishes the models, inference code and documentation at github.com/instadeepai/nucleotide-transformer, with the checkpoints in a Hugging Face collection. As of November 2026 the repository also lists NTv3, a successor that uses single-base tokens and contexts up to 1 Mb (described in a bioRxiv preprint). Model names and loading code differ between the v1, v2 and v3 families, so copy the loading code from the model card of the checkpoint you choose.</p>
 
-      <pre><code>from transformers import AutoTokenizer, AutoModelForMaskedLM
-import torch
+      <pre><code># Illustrative pseudocode, not runnable. Checkpoint names and loading code differ
+# between Nucleotide Transformer versions: use the model card of your chosen checkpoint.
+tokenizer, model = load_from_hugging_face(chosen_nt_checkpoint)
 
-# Load Nucleotide Transformer (500M parameter version)
-tokenizer = AutoTokenizer.from_pretrained(
-    "InstaDeepAI/nucleotide-transformer-500m-multi-species"
-)
-nt_model = AutoModelForMaskedLM.from_pretrained(
-    "InstaDeepAI/nucleotide-transformer-500m-multi-species"
-)
-
-# Embed a sequence
-tokens  = tokenizer(["ATCGATCGATCG"], return_tensors='pt')
-with torch.no_grad():
-    output = nt_model(**tokens, output_hidden_states=True)
-    # Use the last hidden state as embedding
-    embedding = output.hidden_states[-1].mean(dim=1)
-    print(f"Nucleotide Transformer embedding: {embedding.shape}")</code></pre>
+tokens = tokenizer(["ATCGATCGATCG"])    # the DNA string is split into tokens
+hidden = model(tokens, output_hidden_states=True).hidden_states[-1]
+embedding = mean_over_non_padding_tokens(hidden)   # one vector per sequence</code></pre>
 
       <h2>Comparing the Models</h2>
 
@@ -244,7 +232,8 @@ with torch.no_grad():
           <li>For short sequence classification tasks (promoter vs non-promoter, splice site), a CNN baseline often matches DNABERT with far less compute.</li>
           <li>Enformer requires a GPU and substantial memory. For variant effect prediction on a personal computer, consider using the pre-computed Enformer scores available from public databases.</li>
           <li>All these models were primarily trained and validated on human data. Performance on non-human species varies and should be validated before trusting predictions.</li>
-          <li>Does the task require long-range context? If your regulatory element is within 1,000 bp of the gene, DNABERT is sufficient. If it is 100,000 bp away, you need Enformer or AlphaGenome.</li>
+          <li>Enformer-style models learn from the reference genome. Two 2023 Nature Genetics studies (Huang et al., 55:2056-2059; Sasse et al., 55:2060-2064) found that current genomic deep learning models explain differences in gene expression between individuals poorly, so a predicted expression change for a variant in a personal genome is a hypothesis, not a measurement.</li>
+          <li>Does the task require long-range context? If your regulatory element is within 1,000 bp of the gene, DNABERT is sufficient. If it is tens of kilobases away (within about 98 kb), Enformer can see it. Farther than that, you need a longer-context model such as AlphaGenome (up to 1 Mb).</li>
         </ul>
       </div>
 
@@ -279,26 +268,26 @@ with torch.no_grad():
         <button class="quiz-option" data-value="a">It uses a larger training dataset</button>
         <button class="quiz-option" data-value="b">It can handle all species rather than just humans</button>
         <button class="quiz-option" data-value="c">It trains faster due to a convolutional architecture</button>
-        <button class="quiz-option" data-value="d">Its transformer attention mechanism can capture regulatory interactions across 196,608 bp, allowing enhancers hundreds of kilobases away to influence predictions</button>
-        <div class="quiz-explanation" data-text="Earlier models like DeepSEA used CNNs with limited receptive fields of a few hundred base pairs. Enformer's transformer attention allows it to directly attend to regulatory elements up to ~100,000 bp away from the predicted position, capturing the long-range enhancer-promoter interactions that drive gene regulation."></div>
+        <button class="quiz-option" data-value="d">Its transformer attention mechanism can capture regulatory interactions across a 196,608 bp window (about ±98 kb), allowing enhancers tens of kilobases away to influence predictions</button>
+        <div class="quiz-explanation" data-text="Earlier models like DeepSEA used CNNs with limited receptive fields of about a kilobase. Enformer's transformer attention allows it to directly attend to regulatory elements up to about 98 kb from the centre of the predicted region (its input window is 196,608 bp), capturing long-range enhancer-promoter interactions that drive gene regulation."></div>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="a">
         <h4><span class="q-num">3</span> What is the key innovation of the Nucleotide Transformer compared to DNABERT?</h4>
-        <button class="quiz-option" data-value="a">Pretraining on genomes from over 3,000 species, allowing the model to learn evolutionarily conserved functional elements</button>
+        <button class="quiz-option" data-value="a">Pretraining on thousands of human genomes plus hundreds of genomes from other species, allowing the model to learn from evolutionary conservation as well as human variation</button>
         <button class="quiz-option" data-value="b">Using a longer context window of 196,608 bp</button>
         <button class="quiz-option" data-value="c">Training on single-cell data alongside DNA sequences</button>
         <button class="quiz-option" data-value="d">Using protein sequences as input instead of DNA</button>
-        <div class="quiz-explanation" data-text="The Nucleotide Transformer was pretrained on 3,202 species' genomes. Multi-species pretraining lets the model learn that conserved sequences across species are likely functional — one of the strongest signals for biological importance."></div>
+        <div class="quiz-explanation" data-text="The Nucleotide Transformer was pretrained on 3,202 human genomes and 850 genomes from a wide range of other species (3,202 counts human genomes, not species). Multi-species pretraining lets the model learn that conserved sequences across species are likely functional — one of the strongest signals for biological importance."></div>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="c">
         <h4><span class="q-num">4</span> You want to predict whether a regulatory variant 250,000 bp from a gene affects its expression. Which model is most appropriate?</h4>
         <button class="quiz-option" data-value="a">DNABERT-2 — it is the most widely used DNA language model</button>
         <button class="quiz-option" data-value="b">Nucleotide Transformer — it handles multi-species data</button>
-        <button class="quiz-option" data-value="c">Enformer or AlphaGenome — the variant is far outside DNABERT's context window and requires long-range regulatory modelling</button>
+        <button class="quiz-option" data-value="c">AlphaGenome — its input of up to 1 Mb can include a variant 250,000 bp from the gene, which is beyond both DNABERT's context and Enformer's window of about ±98 kb</button>
         <button class="quiz-option" data-value="d">A standard CNN — deep learning is not needed for this task</button>
-        <div class="quiz-explanation" data-text="250,000 bp is far beyond DNABERT's context window (~2,000 bp). Long-range regulatory prediction requires models designed for it: Enformer (196,608 bp) or AlphaGenome (up to 1 Mb). Choosing the wrong model for the scale of the regulatory interaction is a common mistake."></div>
+        <div class="quiz-explanation" data-text="250,000 bp is far beyond DNABERT's context window (~2,000 bp) and also beyond Enformer, whose 196,608 bp input reaches only about 98 kb either side of the centre. AlphaGenome takes up to 1 Mb of sequence, so the variant and the gene both fit inside its window. Matching the model's window to the scale of the regulatory interaction is a common point of failure."></div>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="b">

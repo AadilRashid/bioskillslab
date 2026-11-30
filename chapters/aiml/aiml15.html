@@ -17,6 +17,8 @@
   <div class="tab-content active" id="lesson">
     <div class="lesson">
 
+      <p style="color:var(--text-muted);font-size:.85rem;margin:0 0 1rem;">Last reviewed: November 2026</p>
+
       <h2>The Right Way to Think About Foundation Models</h2>
       <p>This course has repeatedly asked the same question: does this model actually help? In Chapters 7 through 14, the answer was sometimes yes and sometimes no, and the honest answer depended on the task, the data, and the baseline you compared against.</p>
       <p>Foundation models are no different. They are not uniformly better. They are better in specific situations — particularly when labelled data is scarce, when the task requires prior knowledge about biology that would take enormous amounts of data to learn from scratch, and when the question involves generalisation across contexts that smaller models cannot bridge.</p>
@@ -44,13 +46,13 @@
             <td style="padding:.75rem;">12</td>
           </tr>
           <tr style="border-bottom:1px solid var(--border);">
-            <td style="padding:.75rem;">What does this DNA sequence do?</td>
+            <td style="padding:.75rem;">What does this DNA sequence do, and what does a regulatory variant change?</td>
             <td style="padding:.75rem;">AlphaGenome</td>
             <td style="padding:.75rem;">14</td>
           </tr>
           <tr style="border-bottom:1px solid var(--border);">
-            <td style="padding:.75rem;">What is the effect of this variant?</td>
-            <td style="padding:.75rem;">Evo</td>
+            <td style="padding:.75rem;">How plausible is this sequence or mutation under evolution (zero-shot scoring across species)?</td>
+            <td style="padding:.75rem;">Evo / Evo 2</td>
             <td style="padding:.75rem;">This chapter</td>
           </tr>
           <tr style="border-bottom:1px solid var(--border);">
@@ -67,128 +69,165 @@
       </table>
 
       <h2>Geneformer — Understanding Cell States</h2>
-      <p>Geneformer (Theodoris et al., Nature 2023) was pretrained on approximately 30 million single-cell transcriptomes using a self-supervised masked gene prediction objective. It remains one of the most cited single-cell foundation models and is widely used for cell state representation and perturbation prediction.</p>
-      <p>Its strongest applications are not straightforward cell type annotation — as Chapter 12 showed, simpler baselines are competitive there — but tasks that require deep understanding of gene network relationships: predicting how cells respond to drug perturbations, identifying transcription factor network states in disease, and discovering novel cell states that are not represented in existing atlases.</p>
+      <p>Geneformer (Theodoris et al., Nature 2023) was pretrained on approximately 30 million single-cell transcriptomes (the model described in that paper; check the Hugging Face model card for newer releases) using a self-supervised masked gene prediction objective. It is a widely cited single-cell foundation model, used for cell state representation and in silico perturbation analysis.</p>
+      <p>Its intended applications go beyond straightforward cell type annotation — as Chapter 12 showed, simpler baselines are competitive there — to tasks that depend on gene network relationships: in silico perturbation, identifying transcription factor network states in disease, and finding cell states that are not represented in existing atlases. These are also the claims that are hardest to validate. As of November 2026, the most direct independent test of perturbation prediction found no advantage over simple baselines (see the update at the end of this chapter), so treat a perturbation prediction as a hypothesis to test, not a result.</p>
       <p>Geneformer is available through the Hugging Face hub. Fine-tuning for a downstream task typically requires a GPU and a labelled dataset of a few hundred to a few thousand cells.</p>
 
       <h2>scGPT — Generative Single-Cell Biology</h2>
       <p>scGPT (Cui et al., Nature Methods 2024) uses a GPT-style architecture — generative and autoregressive in pretraining — trained on over 33 million human cells. Its generative framing makes it particularly useful for tasks that require generating new cell profiles or conditioning predictions on partial information.</p>
       <p>Beyond annotation, scGPT supports perturbation modelling (predicting gene expression after a knockout), multi-omic integration, and drug response prediction. Its pretrained weights are available and fine-tuning pipelines are well-documented. The model processes normalised log-transformed counts, unlike scVI which requires raw counts.</p>
-      <p>Independent benchmarks have found, as with Geneformer, that on standard annotation tasks scGPT and simple baselines perform comparably. The clearest advantages appear when the task is generative — generating realistic synthetic cells for data augmentation, for instance — or when you need to model the combined effects of multiple perturbations.</p>
+      <p>Independent benchmarks have found, as with Geneformer, that on standard annotation tasks scGPT and simple baselines perform comparably. For perturbation prediction, including the combined effect of two perturbations, a 2025 benchmark (Ahlmann-Eltze, Huber and Anders, Nature Methods) found that five single-cell foundation models and two other deep-learning models did not outperform deliberately simple baselines. Generative uses, such as producing synthetic cells for data augmentation, need the same test: does the model beat a simple baseline on your task?</p>
 
-      <h2>Evo — The Genomic Language Model</h2>
-      <p>Evo (Arc Institute, 2024) represents a different approach to genomic foundation models. Rather than focusing on regulatory function prediction from DNA sequence (AlphaGenome) or single-cell transcriptomics (Geneformer), Evo treats entire genomes as language — including bacteria, archaea, and eukaryotes — and trains a generative language model at genomic scale.</p>
-      <p>The model's strengths lie in variant effect prediction across diverse organisms, understanding the evolutionary constraints on genomic sequences, and generative tasks — designing synthetic promoters, predicting the fitness effects of mutations, or even generating functional gene sequences de novo. Recent evaluations have shown strong performance on several variant-effect benchmarks, particularly for variants in non-coding regulatory regions.</p>
+      <h2>Evo and Evo 2 — Genomic Language Models</h2>
+      <p>Evo (Nguyen et al., Science 2024; Arc Institute and collaborators) takes a different approach from AlphaGenome (supervised prediction of regulatory function) or Geneformer (single-cell transcriptomics). It treats DNA as a language: a 7-billion-parameter model that reads sequence at single-nucleotide resolution and is trained to predict the next base. Evo was trained on OpenGenome, a prokaryotic whole-genome dataset of about 300 billion tokens (prokaryotic and phage genomes), so its knowledge is of bacterial, archaeal and phage sequence, not of human or other eukaryotic genomes.</p>
+      <p>Evo 2 (Arc Institute; preprint February 2025, published in Nature in 2026 as Brixi et al.) extends the same idea to all domains of life, including eukaryotes. It was trained on OpenGenome2 (8.8 trillion tokens), and its main checkpoints accept up to about 1 million bases of context.</p>
+      <p>Because both models are trained only to predict the next base, the likelihood they assign to a sequence can be compared before and after a mutation. This gives a zero-shot variant effect score: a mutation that makes the sequence much less likely is predicted to be more disruptive. The models can also generate DNA (the Evo repository provides fine-tuned checkpoints for generating CRISPR-Cas systems and transposons, and Evo 1.5 was used for the "semantic design" of de novo genes, Merchant et al., Nature 2025), and Evo 2 can return intermediate-layer embeddings for downstream classifiers.</p>
+      <p>A likelihood score measures how plausible a sequence looks given the training genomes. That is not a measured functional effect. Before relying on a zero-shot score, compare it with a simple baseline such as conservation and, for human regulatory variants, with a specialised model such as AlphaGenome (Chapter 14).</p>
+      <p>The Evo 1 example below follows the usage example in the repository README (github.com/evo-design/evo, checked November 2026). The log-likelihood helper is our own and uses only standard PyTorch on the logits the README shows. Evo 2 follows the same pattern through <code>from evo2 import Evo2</code> (github.com/ArcInstitute/evo2), and its repository includes a zero-shot <em>BRCA1</em> variant-effect notebook.</p>
 
-      <pre><code>pip install evo-model
-
+      <pre><code># pip install evo-model
+# Needs a CUDA GPU and FlashAttention; see the README for supported versions.
 from evo import Evo
 import torch
+import torch.nn.functional as F
 
-# Load pretrained Evo model
-model, tokenizer = Evo('evo-1-131k-base')
+device = 'cuda:0'
+evo_model = Evo('evo-1-131k-base')
+model, tokenizer = evo_model.model, evo_model.tokenizer
+model.to(device)
 model.eval()
 
-# Embed a genomic sequence
-sequence = "ATCGATCGATCG..."
-tokens   = tokenizer.tokenize(sequence)
-inputs   = torch.tensor(tokens).unsqueeze(0)
-
-with torch.no_grad():
-    outputs   = model(inputs, output_hidden_states=True)
-    embedding = outputs.hidden_states[-1].mean(dim=1)
-
-# Variant effect prediction: compute log-likelihood ratio
-def variant_effect(model, tokenizer, sequence, position, ref, alt):
-    seq_ref = sequence[:position] + ref + sequence[position+1:]
-    seq_alt = sequence[:position] + alt + sequence[position+1:]
-
-    tokens_ref = torch.tensor(tokenizer.tokenize(seq_ref)).unsqueeze(0)
-    tokens_alt = torch.tensor(tokenizer.tokenize(seq_alt)).unsqueeze(0)
+def sequence_log_likelihood(sequence):
+    """Sum over positions of log P(observed base | preceding bases)."""
+    input_ids = torch.tensor(
+        tokenizer.tokenize(sequence), dtype=torch.int
+    ).to(device).unsqueeze(0)
 
     with torch.no_grad():
-        ll_ref = model(tokens_ref).logits.sum().item()
-        ll_alt = model(tokens_alt).logits.sum().item()
+        logits, _ = model(input_ids)   # (batch, length, vocab), as in the README
 
-    return ll_alt - ll_ref  # positive = alt increases likelihood</code></pre>
+    # Summing raw logits is not a likelihood. Normalise with log-softmax over the
+    # vocabulary, then pick out the log-probability of the base that was observed.
+    log_probs = F.log_softmax(logits.float(), dim=-1)
+    # The logits at position t predict the token at position t+1, so drop the last
+    # logit row and the first input token before gathering.
+    targets  = input_ids[:, 1:].long().unsqueeze(-1)
+    token_ll = log_probs[:, :-1, :].gather(-1, targets).squeeze(-1)
+    return token_ll.sum().item()
+
+def variant_effect(sequence, position, ref, alt):
+    """Zero-shot score = log-likelihood(alt sequence) - log-likelihood(ref sequence).
+    Negative: the alternative allele makes the sequence less likely.
+    position is 0-based. The first base has no preceding context and is not scored,
+    so put the variant well inside a longer sequence."""
+    assert sequence[position] == ref, "reference base does not match the sequence"
+    alt_sequence = sequence[:position] + alt + sequence[position + 1:]
+    return sequence_log_likelihood(alt_sequence) - sequence_log_likelihood(sequence)</code></pre>
 
       <h2>ESM3 — The Multimodal Protein Foundation Model</h2>
-      <p>ESM3 (Meta AI, 2024) is the most advanced protein foundation model available. Unlike earlier protein language models that operated on sequence alone, ESM3 is multimodal: it jointly reasons over protein sequence, structure, and function simultaneously. You can provide partial information in any combination — sequence only, structure only, sequence plus partial structure — and the model reasons over the remaining modalities.</p>
-      <p>The practical capabilities of ESM3 include protein function prediction from sequence, structure prediction from sequence (competing with AlphaFold 2 on many benchmarks), inverse design (finding sequences that fold into a given structure), and protein generation for designing novel proteins with desired properties. For computational biologists, ESM3 represents the state of the art for protein-centred tasks.</p>
+      <p>ESM3 (EvolutionaryScale, announced June 2024; Hayes et al., Science 2025) is a multimodal generative protein model. Unlike earlier protein language models that operated on sequence alone, ESM3 jointly reasons over protein sequence, structure, and function, which it represents as separate tracks of discrete tokens. You can provide partial information in any combination — sequence only, structure only, sequence plus partial structure — and the model fills in the remaining positions and tracks.</p>
+      <p>The practical capabilities of ESM3 include structure prediction from sequence, function prediction, inverse design (finding sequences that fold into a given structure), and generating novel proteins from partial prompts. Protein models change quickly. As of November 2026, the main README of the ESM repository features newer ESMC and ESMFold2 models and points to a separate README for ESM3, so check the repository for the current model family before you choose one. As with every model in this course, compare it with the specialised tool you would otherwise use (for structure, AlphaFold) on your own task.</p>
 
-      <pre><code>pip install esm
+      <p>The example below is adapted from the ESM3 README (github.com/evolutionaryscale/esm, checked November 2026). It uses the small open-weights model, which is downloaded from Hugging Face. Larger ESM3 models are accessed through the provider's hosted platform instead.</p>
 
-import esm
-import torch
+      <pre><code># pip install esm
+from huggingface_hub import login
+from esm.models.esm3 import ESM3
+from esm.sdk.api import ESM3InferenceClient, ESMProtein, GenerationConfig
 
-# Load ESM3
-model = esm.pretrained.esm3_sm_open_v1()
-model.eval()
+# Follow the prompt to create a Hugging Face token with "Read" permission
+login()
 
-# Predict structure from sequence
-sequence = "MKTIIALSYIFCLVFA..."
-output   = model.generate(
-    esm.ESMProtein(sequence=sequence),
-    esm.GenerationConfig(track="structure", num_steps=8)
+# Downloads the model weights and loads the model on your machine
+model: ESM3InferenceClient = ESM3.from_pretrained("esm3-sm-open-v1").to("cuda")  # or "cpu"
+
+# A partial carbonic anhydrase sequence; each "_" is a position left for the model to fill in
+prompt = (
+    "___________________________________________________"
+    "DQATSLRILNNGHAFNVEFDDSQDKAVLKGGPLDGTYRLIQFHFHWGSLDGQGSEHTVDKKKYAAELHLVHWNTKYGDFGKAVQQPDGLAVLGIFLKVGSAKPGLQKVVDVLDSIKTKGKSADFTNFDPRGLLPESLDYWTYPGSLTTPP"
+    "___________________________________________________________"
 )
-# output.coordinates: (L, 3) backbone coordinates
+protein = ESMProtein(sequence=prompt)
 
-# Protein function embedding
-embedding = model.encode(
-    esm.ESMProtein(sequence=sequence)
-).embeddings.mean(dim=1)
-print(f"Protein embedding: {embedding.shape}")</code></pre>
+# Generate the sequence track, then the structure track
+protein = model.generate(protein, GenerationConfig(track="sequence", num_steps=8, temperature=0.7))
+protein = model.generate(protein, GenerationConfig(track="structure", num_steps=8))
+protein.to_pdb("./generation.pdb")</code></pre>
 
       <h2>AlphaFold 3 — Beyond Proteins</h2>
-      <p>AlphaFold 2 changed structural biology by making accurate protein structure prediction accessible to everyone. AlphaFold 3 (Google DeepMind, 2024) extends this revolution beyond proteins. It models the full chemical complexity of living systems: protein-protein complexes, protein-DNA interactions, protein-RNA interactions, and protein-small molecule (ligand) binding — all within a single unified model.</p>
-      <p>This broader scope makes AlphaFold 3 directly useful for drug discovery (predicting how a small molecule binds its protein target), gene regulation (predicting how a transcription factor recognises its DNA binding site), and RNA biology (predicting how RNA-binding proteins interact with their targets). AlphaFold 3 is available through the AlphaFold Server and through an open source implementation.</p>
+      <p>AlphaFold 2 changed structural biology by making accurate protein structure prediction accessible to everyone. AlphaFold 3 (Google DeepMind; Abramson et al., Nature 2024) extends this revolution beyond proteins. It models the full chemical complexity of living systems: protein-protein complexes, protein-DNA interactions, protein-RNA interactions, and protein-small molecule (ligand) binding — all within a single unified model.</p>
+      <p>This broader scope makes AlphaFold 3 directly useful for drug discovery (predicting how a small molecule binds its protein target), gene regulation (predicting how a transcription factor recognises its DNA binding site), and RNA biology (predicting how RNA-binding proteins interact with their targets).</p>
+      <p>As of November 2026 there are two research routes. The AlphaFold Server (alphafoldserver.com) is a web interface for non-commercial use, with a more limited set of ligands and covalent modifications than the full model. Alternatively, you can run the inference code that Google DeepMind released on GitHub in November 2024 (github.com/google-deepmind/alphafold3). According to the repository README (checked November 2026), the code is licensed under Apache 2.0, but this is not a fully open source release: the model parameters are covered by separate Terms of Use (see the repository README and <code>WEIGHTS_TERMS_OF_USE.md</code> before you start), and commercial use goes through a Google Cloud service listed in the README.</p>
+      <p>AlphaFold 3 is run from its repository, not installed with pip. You describe the job in a JSON input file (saved as <code>fold_input.json</code> below) and pass it to <code>run_alphafold.py</code>. The input structure follows the README example, with a placeholder sequence. See <code>docs/input.md</code> in the repository for how to add DNA, RNA, ligand and ion entries.</p>
 
-      <pre><code># AlphaFold 3 is available via:
-# 1. AlphaFold Server: https://alphafoldserver.com
-#    Web interface, supports protein+DNA+RNA+ligand inputs
-
-# 2. Local installation (requires significant GPU memory)
-pip install alphafold3
-
-from alphafold3 import predict_structure
-
-# Predict protein-DNA complex
-result = predict_structure(
-    sequences={
-        'protein': 'MKTIIALSYIFCLVFA...',
-        'dna':     'ATCGATCGATCG'
+      <pre><code>{
+  "name": "my_protein",
+  "sequences": [
+    {
+      "protein": {
+        "id": ["A", "B"],
+        "sequence": "PASTE_YOUR_PROTEIN_SEQUENCE_HERE"
+      }
     }
-)
-# result.structure: atomic coordinates
-# result.confidence: pLDDT scores per residue</code></pre>
+  ],
+  "modelSeeds": [1],
+  "dialect": "alphafold3",
+  "version": 1
+}</code></pre>
+
+      <pre><code># Command from the README (checked November 2026). Installation, including the Docker
+# image, the sequence databases and the model parameters, is described in docs/installation.md.
+docker run -it \
+    --volume $HOME/af_input:/root/af_input \
+    --volume $HOME/af_output:/root/af_output \
+    --volume &lt;MODEL_PARAMETERS_DIR&gt;:/root/models \
+    --volume &lt;DATABASES_DIR&gt;:/root/public_databases \
+    --gpus all \
+    alphafold3 \
+    python run_alphafold.py \
+    --json_path=/root/af_input/fold_input.json \
+    --model_dir=/root/models \
+    --output_dir=/root/af_output</code></pre>
+      <p>The README describes two stages that you can run separately: the data pipeline (genetic and template search, CPU-only and slow, <code>--run_data_pipeline</code>) and inference (needs a GPU, <code>--run_inference</code>). Output files and confidence metrics are described in <code>docs/output.md</code>.</p>
 
       <h2>LLMs and Agents for Biological Research</h2>
       <p>Large language models trained on scientific text — and increasingly on biological data alongside text — are beginning to assist with tasks that previously required significant manual effort: literature summarisation, experimental protocol design, bioinformatics pipeline debugging, and hypothesis generation.</p>
       <p>An agent extends an LLM with tools and memory. A biological research agent can search PubMed, execute analysis code, query databases, and synthesise results across multiple steps. In 2026, agents are being used to automate literature review for systematic analyses, to run standardised analysis pipelines with natural language instructions, and to generate hypotheses by cross-referencing multiple biological databases simultaneously.</p>
       <p>The most important thing to understand about LLMs and agents for biology is their current limitations. They hallucinate — they generate plausible-sounding but incorrect biological facts. They are not reliable for precise quantitative claims. They should be used as accelerators for tasks you can verify, not as autonomous decision-makers for tasks you cannot.</p>
 
-      <pre><code># Example: using an LLM agent for bioinformatics assistance
-# Most major LLM providers offer API access
+      <pre><code># Illustrative example: calling a current LLM API as a bioinformatics copilot.
+# Provider SDKs and model names change often. Check your provider's current
+# documentation for the exact calls and a current model name, and read and test
+# any generated code on a small example before you use it on real data.
 
 from openai import OpenAI
 client = OpenAI()
 
 # Use as a bioinformatics copilot
 response = client.chat.completions.create(
-    model="gpt-4o",
+    model="CURRENT_MODEL_NAME",  # choose a current model from your provider's documentation
     messages=[{
         "role": "user",
         "content": """I have a DESeq2 results table with columns:
         gene, baseMean, log2FoldChange, lfcSE, stat, pvalue, padj.
         Write Python code to create a volcano plot showing
-        significant genes (padj < 0.05, |log2FC| > 1) in red."""
+        significant genes (padj &lt; 0.05, |log2FC| &gt; 1) in red."""
     }]
 )
 print(response.choices[0].message.content)</code></pre>
 
       <h2>What Comes Next</h2>
-      <p>The field is moving rapidly, and any specific list of models will be outdated within months. What will not be outdated is the conceptual framework this course has taught you: every model has a biological question it addresses best, every evaluation must include a baseline, every impressive-sounding result must be interrogated for data leakage and overfitting, and the goal is always to answer a biological question rather than to use a particular algorithm.</p>
-      <p>The most important advances coming in the next few years are likely to be: multimodal models that jointly reason over sequence, structure, and cell state simultaneously; agent systems that can autonomously execute complex multi-step analyses while maintaining scientific rigour; and the accumulation of large-scale biological datasets — particularly from rare diseases and understudied organisms — that will enable genuinely new scientific discoveries rather than benchmarking improvements on existing datasets.</p>
+
+      <div class="callout tip">
+        <strong><i data-lucide="info" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Update (November 2026)</strong>
+        <ul>
+          <li><strong>AlphaGenome 2.</strong> On 11 November 2026 Google DeepMind released AlphaGenome 2, a conditional model that predicts effects in specific human cell types and states. It was trained on over 100 million single-cell profiles across 68 tissues and is available through the API for non-commercial research. It follows the AlphaGenome paper in Nature (January 2026; see Chapter 14) and AlphaGenome Atlas, a set of predictions for about 9 billion possible single-nucleotide variants (source: deepmind.google/blog).</li>
+          <li><strong>A perturbation benchmark.</strong> Ahlmann-Eltze, Huber and Anders (Nature Methods 22:1657-1661, 2025) compared five single-cell foundation models and two other deep-learning models with deliberately simple baselines at predicting transcriptome changes after single or double genetic perturbations. None of the deep models outperformed the baselines. Perturbation prediction is therefore an open problem, not an established strength of foundation models.</li>
+        </ul>
+      </div>
+
+      <p>The field is moving rapidly, and any specific list of models will be outdated within months. The update above shows both sides: AlphaGenome 2 adds cell-type-specific predictions, while the perturbation benchmark shows that a new model class does not guarantee a better answer. What will not be outdated is the conceptual framework this course has taught you: every model has a biological question it addresses best, every evaluation must include a baseline, every impressive-sounding result must be interrogated for data leakage and overfitting, and the goal is always to answer a biological question rather than to use a particular algorithm.</p>
+      <p>The most important advances coming in the next few years are likely to be: multimodal models that jointly reason over sequence, structure, and cell state simultaneously (AlphaGenome 2's conditioning on cell type and state is an early step in that direction); agent systems that can autonomously execute complex multi-step analyses while maintaining scientific rigour; and the accumulation of large-scale biological datasets — particularly from rare diseases and understudied organisms — that will enable genuinely new scientific discoveries rather than benchmarking improvements on existing datasets. Each of these advances still has to beat a simple baseline on your own task before it earns your trust.</p>
 
       <div class="callout tip">
         <strong><i data-lucide="lightbulb" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> How to stay current</strong>
@@ -224,12 +263,12 @@ print(response.choices[0].message.content)</code></pre>
       <h3 style="margin-bottom:1rem;">Quiz — Chapter 15</h3>
 
       <div class="quiz-question" data-type="choice" data-answer="c">
-        <h4><span class="q-num">1</span> A researcher wants to predict how a cell will respond to a drug knockout. Which foundation model is most appropriate?</h4>
+        <h4><span class="q-num">1</span> A researcher wants a first, hypothesis-generating prediction of how a cell's expression changes after a gene knockout. Which of these foundation models works on single-cell expression data?</h4>
         <button class="quiz-option" data-value="a">AlphaFold 3 — it models protein interactions</button>
         <button class="quiz-option" data-value="b">ESM3 — it handles protein sequences</button>
-        <button class="quiz-option" data-value="c">Geneformer — it was specifically designed for perturbation prediction in single cells using gene network representations</button>
+        <button class="quiz-option" data-value="c">Geneformer — it is pretrained on single-cell transcriptomes and supports in silico perturbation, but its predictions must be checked against simple baselines</button>
         <button class="quiz-option" data-value="d">Evo — it handles genomic sequences</button>
-        <div class="quiz-explanation" data-text="Geneformer's pretraining on single-cell transcriptomes gives it rich knowledge of gene network relationships. One of its strongest applications is in silico perturbation prediction — predicting how a cell's transcriptional state changes in response to gene knockouts or drug treatments."></div>
+        <div class="quiz-explanation" data-text="Geneformer is the only model listed that is pretrained on single-cell transcriptomes, and it supports in silico perturbation of genes. But as of November 2026 the evidence that foundation models predict perturbation effects better than simple baselines is weak: Ahlmann-Eltze, Huber and Anders (Nature Methods, 2025) found that five single-cell foundation models and two other deep-learning models did not outperform deliberately simple baselines. Treat the output as a hypothesis and compare it with a simple baseline."></div>
       </div>
 
       <div class="quiz-question" data-type="choice" data-answer="d">
@@ -263,9 +302,9 @@ print(response.choices[0].message.content)</code></pre>
         <h4><span class="q-num">5</span> You want to predict the fitness effect of a mutation in a bacterial regulatory region. Which model is most appropriate?</h4>
         <button class="quiz-option" data-value="a">Geneformer — it handles gene expression</button>
         <button class="quiz-option" data-value="b">AlphaFold 3 — it models molecular structures</button>
-        <button class="quiz-option" data-value="c">Evo — it was trained on genomes across thousands of species and is strong on variant effects in regulatory and coding regions</button>
+        <button class="quiz-option" data-value="c">Evo — a genomic language model trained on prokaryotic and phage genomes, so it can score variant effects in bacterial regulatory and coding regions zero-shot</button>
         <button class="quiz-option" data-value="d">ESM3 — it handles protein sequences</button>
-        <div class="quiz-explanation" data-text="Evo was trained on genomic sequences across bacteria, archaea, and eukaryotes with a generative objective. This multi-species training makes it particularly strong for predicting variant fitness effects from evolutionary constraints. Geneformer handles single-cell expression; AlphaFold 3 handles structure; ESM3 handles proteins."></div>
+        <div class="quiz-explanation" data-text="Evo was trained to predict the next base on prokaryotic and phage genomes, so the likelihood it assigns to a bacterial sequence reflects evolutionary constraint. Comparing that likelihood before and after a mutation gives a zero-shot variant effect score. Evo 2 extends the approach to all domains of life. Geneformer handles single-cell expression; AlphaFold 3 handles structure; ESM3 handles proteins. As always, compare a zero-shot score with a simple baseline."></div>
       </div>
 
       <div class="quiz-score" style="display:none;"></div>

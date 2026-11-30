@@ -95,7 +95,7 @@ STAR --runMode genomeGenerate \
 
       <div class="callout warning">
         <strong><i data-lucide="alert-triangle" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Resource Requirements</strong>
-        <p>STAR genome indexing needs ~32 GB RAM. If you don't have this, use HISAT2 instead (needs ~8 GB) or download a pre-built index from the <a href="https://daehwankimlab.github.io/hisat2/download/" target="_blank">HISAT2 website</a>.</p>
+        <p>STAR genome indexing needs ~32 GB RAM. If you don't have this, use HISAT2 instead (a lower-memory option, roughly 8 GB) or download a pre-built index from the <a href="https://daehwankimlab.github.io/hisat2/download/" target="_blank">HISAT2 website</a>. HISAT2's latest release at the time of writing is v2.2.3 (July 2026), a small maintenance update that adds ARM support, so check its <a href="https://github.com/DaehwanKimLab/hisat2/releases" target="_blank">GitHub releases page</a> for the current version.</p>
       </div>
 
       <h2>Step 3: QC → Trim → Align → Count</h2>
@@ -149,7 +149,7 @@ multiqc results/ -o results/ --force
 echo "Pipeline complete! Check results/multiqc_report.html"</code></pre>
 
       <h2>Step 4: Differential Expression with DESeq2</h2>
-      <p>Now the statistics. DESeq2 takes your raw count matrix, normalizes it (because some samples have more total reads than others), estimates how variable each gene is, and tests whether the difference between treated and untreated is real or just noise. The output: a log2 fold change and an adjusted p-value for every gene.</p>
+      <p>Now the statistics. DESeq2 takes your raw count matrix, normalizes it (because some samples have more total reads than others), estimates how variable each gene is, and tests whether the difference between treated and untreated is real or just noise. The output: a log2 fold change and an adjusted p-value for every gene. The airway samples are paired: each of four cell lines was measured untreated and with dexamethasone. The model therefore includes the cell line (<code>~ cell + condition</code>) so that differences between cell lines are not mistaken for drug effects.</p>
       <pre><code># scripts/02_deseq2.R
 library(DESeq2)
 library(ggplot2)
@@ -164,14 +164,25 @@ rownames(counts) &lt;- raw$Geneid
 colnames(counts) &lt;- gsub(".*aligned\\.|\\_Aligned.*", "", colnames(counts))
 
 # ── Sample metadata ──
+# Run -> cell line mapping comes from the Bioconductor "airway" package colData
+# (the same GSE52778 runs, Himes et al. 2014), not typed by hand.
+# BiocManager::install(c("airway", "org.Hs.eg.db", "AnnotationDbi", "apeglm"))
+library(airway)
+data(airway)
+meta &lt;- as.data.frame(colData(airway))
+meta &lt;- meta[match(colnames(counts), meta$Run), ]
+stopifnot(!anyNA(meta$Run))   # every SRR in the count matrix must be found
+
 coldata &lt;- data.frame(
-  condition = factor(c("untreated","dex","untreated","dex",
-                       "untreated","dex","untreated","dex")),
+  cell = factor(meta$cell),
+  condition = factor(ifelse(meta$dex == "trt", "dex", "untreated"),
+                     levels=c("untreated","dex")),
   row.names = colnames(counts)
 )
+print(coldata)   # each cell line should appear once untreated and once dex
 
 # ── DESeq2 ──
-dds &lt;- DESeqDataSetFromMatrix(countData=counts, colData=coldata, design=~condition)
+dds &lt;- DESeqDataSetFromMatrix(countData=counts, colData=coldata, design=~cell + condition)
 keep &lt;- rowSums(counts(dds)) &gt;= 10
 dds &lt;- dds[keep, ]
 cat("Genes after filtering:", nrow(dds), "\n")
@@ -179,6 +190,18 @@ cat("Genes after filtering:", nrow(dds), "\n")
 dds &lt;- DESeq(dds)
 res &lt;- results(dds, contrast=c("condition","dex","untreated"), alpha=0.05)
 res &lt;- res[order(res$padj), ]
+
+# Annotate: the row names are Ensembl IDs, so add gene symbols before looking genes up by name
+library(AnnotationDbi)
+library(org.Hs.eg.db)
+res$symbol &lt;- mapIds(org.Hs.eg.db, keys=sub("\\..*$", "", rownames(res)),
+                     keytype="ENSEMBL", column="SYMBOL", multiVals="first")
+
+# Shrink noisy log2 fold changes with apeglm. Use the shrunken estimates for ranking genes by effect size
+# and for plots (MA plot, volcano). The Wald-test p-values and padj stay in res and are not changed by shrinkage.
+# coef must be one of the names printed by resultsNames(dds); if yours differs, use that name.
+resultsNames(dds)
+res_shrunk &lt;- lfcShrink(dds, coef="condition_dex_vs_untreated", type="apeglm")
 
 # ── Summary ──
 summary(res)
@@ -191,7 +214,7 @@ cat("Downregulated:", sum(sig$log2FoldChange &lt; 0), "\n")
 known_genes &lt;- c("CRISPLD2","DUSP1","KLF15","PER1","TSC22D3")
 cat("\nValidation - known dex-responsive genes:\n")
 for (g in known_genes) {
-  idx &lt;- grep(g, rownames(res))
+  idx &lt;- which(res$symbol == g)   # match on the symbol column, not the Ensembl row names
   if (length(idx) &gt; 0) {
     r &lt;- res[idx[1], ]
     cat(sprintf("  %s: log2FC=%.2f, padj=%.2e %s\n",

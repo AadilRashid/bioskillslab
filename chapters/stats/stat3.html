@@ -136,7 +136,9 @@ between replicates that Poisson can't account for.</code></pre>
 3. In R:
    hist(x)                    # histogram
    qqnorm(x); qqline(x)      # Q-Q plot against Gaussian
-   shapiro.test(x)            # formal normality test (small samples only)</code></pre>
+   shapiro.test(x)            # formal normality test (n = 3 to 5000), a hint, not a gatekeeper</code></pre>
+
+      <p><strong>Don't use a normality test as a gatekeeper for choosing your test.</strong> With a large n, <code>shapiro.test()</code> flags trivial deviations from the Gaussian shape that don't matter in practice. With a small n, it has little power to detect even large deviations, and a p-value above 0.05 does not show that your data are Gaussian. Prefer Q-Q plots and what you know about how the data were generated (for example, counts are better described by a Poisson or negative binomial distribution than by a Gaussian one).</p>
 
       <h2>Summary Table</h2>
       <pre><code>Distribution       Data type        Example in bioinformatics

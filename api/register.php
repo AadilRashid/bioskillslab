@@ -10,17 +10,25 @@ session_start();
 
 $raw = file_get_contents('php://input');
 $data = json_decode($raw, true);
-if (!$data) $data = [];
-$username     = isset($data['username'])     ? trim($data['username'])     : '';
-$display_name = isset($data['display_name']) ? trim($data['display_name']) : '';
-$password     = isset($data['password'])     ? $data['password']           : '';
-$email        = isset($data['email'])        ? trim($data['email'])        : '';
+if (!is_array($data)) $data = [];
+// Non-string values (arrays, numbers, null) are treated as empty so they get a 400, not a PHP TypeError.
+$username     = (isset($data['username'])     && is_string($data['username']))     ? trim($data['username'])     : '';
+$display_name = (isset($data['display_name']) && is_string($data['display_name'])) ? trim($data['display_name']) : '';
+$password     = (isset($data['password'])     && is_string($data['password']))     ? $data['password']           : '';
+$email        = (isset($data['email'])        && is_string($data['email']))        ? trim($data['email'])        : '';
 
 if (!$username || !$display_name || !$password) {
   http_response_code(400); echo json_encode(['error' => 'Username, display name and password are required']); exit;
 }
 if (!preg_match('/^[a-zA-Z0-9_]{3,30}$/', $username)) {
   http_response_code(400); echo json_encode(['error' => 'Username must be 3-30 characters, letters/numbers/underscore only']); exit;
+}
+// Display name appears on certificates: 2-60 characters, valid UTF-8, no control characters, no < or >.
+if (!mb_check_encoding($display_name, 'UTF-8')
+    || mb_strlen($display_name, 'UTF-8') < 2
+    || mb_strlen($display_name, 'UTF-8') > 60
+    || preg_match('/[\p{Cc}<>]/u', $display_name)) {
+  http_response_code(400); echo json_encode(['error' => 'Display name must be 2-60 characters and cannot contain < or > or control characters']); exit;
 }
 if (strlen($password) < 8) {
   http_response_code(400); echo json_encode(['error' => 'Password must be at least 8 characters']); exit;
