@@ -295,7 +295,13 @@ function loadPage(route, seq) {
   const el = document.getElementById('content');
   const id = route.id;
   const sync = fn => { fn(); if (seq === routeSeq) el.setAttribute('data-status', 'ready'); };
-  if (id === 'home') return sync(() => renderHome(el));
+  if (id === 'home') return sync(() => {
+    if (typeof window.BSL_UI?.renderHome === 'function') {
+      window.BSL_UI.renderHome(el);
+    } else {
+      renderHome(el);
+    }
+  });
   if (/^course-/.test(id)) {
     if (typeof window.renderCourseOverview !== 'function' || !COURSES[id.slice(7)]) { renderNotFound(el, id); return; }
     return sync(() => { window.renderCourseOverview(el, id.slice(7)); refreshIcons(); });
