@@ -1244,9 +1244,10 @@ async function loadCertPage(el, code, seq) {
 
 window.loadCert = function(code) {
   fetch('/api/verify_cert.php?code=' + encodeURIComponent(code))
-    .then(r => {
-      if (!r.ok) throw new Error('Certificate lookup failed');
-      return r.json();
+    .then(async r => {
+      const data = await r.json();
+      if (!r.ok && r.status !== 404) throw new Error('Certificate lookup failed');
+      return data;
     })
     .then(data => {
       document.getElementById('certLoading').style.display = 'none';
