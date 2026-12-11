@@ -1255,7 +1255,7 @@ function renderVerify(el) {
   el.innerHTML = `<div class="module-page">
     <div class="module-header"><h1><i data-lucide="shield-check" style="width:28px;height:28px;display:inline;vertical-align:middle;margin-right:.5rem;"></i> Verify Certificate</h1></div>
     <div style="max-width:480px;margin:2rem auto;text-align:center;">
-      <p style="color:var(--text-muted);margin-bottom:1.5rem;">Enter a certificate ID to verify its authenticity.</p>
+      <p style="color:var(--text-muted);margin-bottom:1.5rem;">Enter a certificate ID to verify it and open a fresh copy for printing or saving as a PDF.</p>
       <form onsubmit="verifyCert();return false;" style="display:flex;gap:.75rem;">
         <label class="sr-only" for="verifyInput">Certificate ID</label>
         <input id="verifyInput" type="text" placeholder="e.g. A1B2C3D4E5F60718" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1;padding:.65rem 1rem;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:monospace;font-size:.9rem;">
@@ -1284,6 +1284,7 @@ window.verifyCert = function() {
           <p style="font-weight:700;color:var(--green);margin-bottom:.25rem;">Valid Certificate</p>
           <p style="font-size:.9rem;"><strong>${escapeHtml(data.display_name)}</strong> completed <strong>${course}</strong></p>
           <p style="font-size:.85rem;color:var(--text-muted);">Score: ${escapeHtml(data.score)}% · Issued: ${escapeHtml(date)}</p>
+          <a href="#/cert-${encodeURIComponent(code)}" style="display:inline-block;margin-top:1rem;padding:.65rem 1rem;background:var(--accent);color:#0f172a;border-radius:8px;font-weight:600;text-decoration:none;">Open certificate</a>
         </div>`;
       } else {
         res.innerHTML = `<div style="background:rgba(248,113,113,.1);border:1px solid var(--red);border-radius:12px;padding:1.5rem;">

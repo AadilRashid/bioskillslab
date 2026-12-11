@@ -249,6 +249,26 @@ async function main() {
       if (!(await page.isVisible('#nav-aiml'))) throw new Error('#nav-aiml is hidden');
       if (await page.isVisible('#nav-bioinfo')) throw new Error('#nav-bioinfo is still visible');
     }, errs);
+    await check('certificate recovery by ID', async () => {
+      const p = await ctx.newPage();
+      try {
+        await p.route('**/api/verify_cert.php*', (route) => route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ valid: true, display_name: 'Test Learner', course: 'bioinfo', score: 90, issued_at: '2026-12-01 00:00:00' }),
+        }));
+        await p.goto(`${base}/index.html#/verify/ABCDEF12`, { waitUntil: 'domcontentloaded' });
+        await waitRoute(p, 'verify');
+        await p.waitForSelector('#verifyResult a[href="#/cert-ABCDEF12"]', { state: 'visible', timeout: LIMIT - 1500 });
+        await p.click('#verifyResult a[href="#/cert-ABCDEF12"]');
+        await waitRoute(p, 'cert-ABCDEF12');
+        await p.waitForFunction(() => {
+          const content = document.getElementById('certContent');
+          return content && content.style.display === 'block' && document.getElementById('certName').textContent === 'Test Learner';
+        }, null, { timeout: LIMIT - 1500 });
+        if (!(await p.locator('#certPDF').isVisible())) throw new Error('certificate is not available to print');
+      } finally { await p.close(); }
+    }, errs);
     await check('theme toggle', async () => {
       const before = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
       await page.click('#themeToggle');

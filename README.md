@@ -59,6 +59,10 @@ node tools/smoke.mjs
 
 It needs `playwright-core` (installed next to the script or at the fallback path named at the top of the file) and Microsoft Edge at the path set in the script. Run it from the website folder.
 
+## Certificate recovery
+
+Learners can recover a certificate using its ID: open **Verify Certificate**, enter the ID, then select **Open certificate** on a valid result. From the certificate page, choose **Download PDF** and save it as a PDF in the browser's print dialog. This works without signing in.
+
 ## Content rule: date-stamp model claims
 
 AI and genomics tooling changes fast. Any statement about a specific model, version, benchmark, price or API must carry a date ("As of November 2026, ...") and must be checked against a primary source (official documentation, the project repository or the paper). If you cannot verify a claim, hedge it ("check the current documentation") or leave it out. Label code that has not been run against the official docs as illustrative pseudocode.

@@ -36,7 +36,8 @@
     <p style="text-align:center;color:var(--text-muted);font-size:.8rem;margin-top:1rem;">Verify this certificate at <a href="https://bioskillslab.dev/#verify" style="color:var(--accent);">bioskillslab.dev/#verify</a></p>
   </div>
   <div id="certError" style="display:none;text-align:center;padding:3rem;">
-    <p style="color:var(--red);">Certificate not found.</p>
+    <p id="certErrorMessage" style="color:var(--red);">Certificate not found.</p>
+    <p id="certErrorHelp" style="color:var(--text-muted);font-size:.9rem;margin-top:.75rem;"></p>
   </div>
 </div>
 
@@ -45,10 +46,18 @@ let certCode = '';
 function loadCert(code) {
   certCode = code;
   fetch('/api/verify_cert.php?code=' + encodeURIComponent(code))
-    .then(r => r.json())
+    .then(r => {
+      if (!r.ok) throw new Error('Certificate lookup failed');
+      return r.json();
+    })
     .then(data => {
       document.getElementById('certLoading').style.display = 'none';
-      if (!data.valid) { document.getElementById('certError').style.display = 'block'; return; }
+      if (!data.valid) {
+        document.getElementById('certErrorMessage').textContent = 'Certificate not found.';
+        document.getElementById('certErrorHelp').textContent = 'Check the certificate ID or verify it at bioskillslab.dev/#/verify.';
+        document.getElementById('certError').style.display = 'block';
+        return;
+      }
       document.getElementById('certContent').style.display = 'block';
       document.getElementById('certName').textContent = data.display_name;
       document.getElementById('certCourse').textContent = data.course === 'bioinfo' ? 'Bioinformatics Data Skills' : 'Statistics for Biology';
@@ -56,11 +65,22 @@ function loadCert(code) {
       document.getElementById('certDate').textContent = new Date(data.issued_at + 'Z').toLocaleDateString(undefined, {year:'numeric',month:'long',day:'numeric'});
       document.getElementById('certCode').textContent = 'ID: ' + code;
       lucide.createIcons();
+    })
+    .catch(() => {
+      document.getElementById('certLoading').style.display = 'none';
+      document.getElementById('certErrorMessage').textContent = 'Certificate could not be loaded.';
+      document.getElementById('certErrorHelp').textContent = 'Check your connection and try again. Your certificate ID is ' + code + '.';
+      document.getElementById('certError').style.display = 'block';
     });
 }
 function printCert() {
   const el = document.getElementById('certPDF');
+  if (!el) return;
   const w = window.open('', '_blank');
+  if (!w) {
+    alert('Your browser blocked the print window. Allow pop-ups for bioskillslab.dev, then try again.');
+    return;
+  }
   w.document.write(`<html><head><title>Certificate</title><link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&display=swap" rel="stylesheet"><style>body{margin:0;padding:2rem;background:#fff;}@media print{body{padding:0;}}</style></head><body>${el.outerHTML}<script>window.onload=()=>window.print();<\/script></body></html>`);
   w.document.close();
 }
