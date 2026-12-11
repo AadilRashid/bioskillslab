@@ -1235,21 +1235,62 @@ async function loadCertPage(el, code, seq) {
   if (r.kind) { showFetchProblem(el, 'cert-' + code, r, seq); return; }
   const tmp = document.createElement('div');
   tmp.innerHTML = r.html;
-  // innerHTML does not run scripts. Run the fragment's script once: a second run would redeclare its top-level let.
-  if (typeof window.loadCert !== 'function') {
-    tmp.querySelectorAll('script').forEach(s => {
-      const sc = document.createElement('script');
-      sc.setAttribute('data-cert-script', '1');
-      sc.textContent = s.textContent;
-      document.head.appendChild(sc);
-    });
-  }
   tmp.querySelectorAll('script').forEach(s => s.remove());
   el.innerHTML = tmp.innerHTML;
   refreshIcons();
   el.setAttribute('data-status', 'ready');
-  setTimeout(() => { if (seq === routeSeq && typeof window.loadCert === 'function') window.loadCert(code); }, 100);
+  setTimeout(() => { if (seq === routeSeq) window.loadCert(code); }, 100);
 }
+
+window.loadCert = function(code) {
+  fetch('/api/verify_cert.php?code=' + encodeURIComponent(code))
+    .then(r => {
+      if (!r.ok) throw new Error('Certificate lookup failed');
+      return r.json();
+    })
+    .then(data => {
+      document.getElementById('certLoading').style.display = 'none';
+      if (!data.valid) {
+        document.getElementById('certErrorMessage').textContent = 'Certificate not found.';
+        document.getElementById('certErrorHelp').textContent = 'Check the certificate ID or verify it at bioskillslab.dev/#/verify.';
+        document.getElementById('certError').style.display = 'block';
+        return;
+      }
+      document.getElementById('certContent').style.display = 'block';
+      document.getElementById('certName').textContent = data.display_name;
+      document.getElementById('certCourse').textContent = data.course === 'bioinfo' ? 'Bioinformatics Data Skills' : 'Statistics for Biology';
+      document.getElementById('certScore').textContent = `Final Exam Score: ${data.score}%`;
+      document.getElementById('certDate').textContent = new Date(data.issued_at + 'Z').toLocaleDateString(undefined, {year:'numeric',month:'long',day:'numeric'});
+      document.getElementById('certCode').textContent = 'ID: ' + code;
+      refreshIcons();
+    })
+    .catch(() => {
+      document.getElementById('certLoading').style.display = 'none';
+      document.getElementById('certErrorMessage').textContent = 'Certificate could not be loaded.';
+      document.getElementById('certErrorHelp').textContent = 'Check your connection and try again. Your certificate ID is ' + code + '.';
+      document.getElementById('certError').style.display = 'block';
+    });
+};
+
+window.printCert = function() {
+  const el = document.getElementById('certPDF');
+  if (!el) return;
+  const w = window.open('', '_blank');
+  if (!w) {
+    alert('Your browser blocked the print window. Allow pop-ups for bioskillslab.dev, then try again.');
+    return;
+  }
+  w.document.write(`<html><head><title>Certificate</title><link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&display=swap" rel="stylesheet"><style>body{margin:0;padding:2rem;background:#fff;}@media print{body{padding:0;}}</style></head><body>${el.outerHTML}<script>window.onload=()=>window.print();<\/script></body></html>`);
+  w.document.close();
+};
+
+window.shareCert = function() {
+  const codeElement = document.getElementById('certCode');
+  const code = codeElement ? codeElement.textContent.replace(/^ID:\s*/, '') : '';
+  navigator.clipboard.writeText('https://bioskillslab.dev/#verify/' + code)
+    .then(() => alert('Link copied!'))
+    .catch(() => alert('Could not copy the link. Your certificate ID is ' + code + '.'));
+};
 
 function renderVerify(el) {
   el.innerHTML = `<div class="module-page">
